@@ -151,7 +151,7 @@ export function BookingStatus({ initial, isNew }: { initial: PublicBooking; isNe
         <table className="cuts" style={{ marginTop: 14 }}>
           <thead>
             <tr>
-              <th>Cut day</th>
+              <th>Week and day</th>
               <th>Price</th>
             </tr>
           </thead>
@@ -159,7 +159,21 @@ export function BookingStatus({ initial, isNew }: { initial: PublicBooking; isNe
             {b.cuts.map((c) => (
               <tr key={c.date}>
                 <td>
-                  {prettyDate(c.date, { year: "numeric", weekday: "long", month: "long" })}
+                  {c.serviceDate ? (
+                    <>
+                      <b>{prettyDate(c.serviceDate, { year: "numeric", weekday: "long", month: "long" })}</b>
+                      <span className="badge green" style={{ marginLeft: 8, fontSize: "0.65rem" }}>
+                        {c.status === "done" ? "cut" : "confirmed day"}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      Week of {prettyDate(c.date, { year: "numeric", weekday: "long", month: "long" })}
+                      <div className="hint" style={{ margin: 0 }}>
+                        Usual day for your area. We&apos;ll email the exact day by 6 PM the evening before.
+                      </div>
+                    </>
+                  )}
                   {c.priceTier === "first" && (
                     <span className="badge" style={{ marginLeft: 8, fontSize: "0.65rem" }}>
                       pre-book price

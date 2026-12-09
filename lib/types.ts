@@ -10,6 +10,8 @@ export type BookedCut = {
   addonTotal: number;
   total: number;
   status?: "scheduled" | "done" | "missed" | "skipped";
+  /** The day we actually come, once that day's route is locked (may differ from `date`, the zone's usual day that week). */
+  serviceDate?: string;
 };
 
 export type Booking = {

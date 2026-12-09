@@ -62,6 +62,14 @@ export type Settings = {
   blackoutDates: string[];
   /** Colour-coded service zones shown on the map. */
   zones: Zone[];
+  /** Average minutes per home, trim and blow included (one person). */
+  minutesPerHome: number;
+  /** Most minutes of work (cutting + driving) planned into one day. */
+  maxDayMinutes: number;
+  /** Local time the day before when a day's route locks (America/Regina). */
+  lockTime: string;
+  /** Where each day starts and ends. */
+  homeBase: [number, number];
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -72,6 +80,10 @@ export const DEFAULT_SETTINGS: Settings = {
   calendarEnd: "2027-10-15",
   operatingDays: [1, 2, 3, 4, 5],
   dailyCapacity: 20,
+  minutesPerHome: 32,
+  maxDayMinutes: 660,
+  lockTime: "06:00",
+  homeBase: [53.645, -109.957], // Sesame Street area - set the exact spot in Settings
   homeCap: 100,
   holdHours: 6,
   maxCutsPerBooking: 24,

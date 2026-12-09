@@ -111,7 +111,11 @@ export function BookingWizard({ initial }: { initial: Availability }) {
   const full = avail.homesLeft <= 0;
   const zone = avail.zones.find((z) => z.id === form.zoneId) ?? null;
   const calendarAvail = useMemo(
-    () => ({ ...avail, allowedDays: zone ? (zone.day === null ? avail.operatingDays : [zone.day]) : avail.operatingDays }),
+    () => ({
+      ...avail,
+      allowedDays: zone ? (zone.day === null ? avail.operatingDays : [zone.day]) : avail.operatingDays,
+      spots: zone && avail.zoneSpots ? avail.zoneSpots[zone.id] ?? {} : null,
+    }),
     [avail, zone],
   );
   // If the customer changes zone, drop dates that no longer fit.

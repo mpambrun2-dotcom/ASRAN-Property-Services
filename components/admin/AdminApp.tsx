@@ -7,11 +7,12 @@ import type { Booking, BookedCut } from "@/lib/types";
 import { ZonesEditor } from "./ZonesEditor";
 import dynamic from "next/dynamic";
 
+const RoutesView = dynamic(() => import("./RoutesView").then((m) => m.RoutesView), { ssr: false, loading: () => <p>Loading routes...</p> });
 const HousingMap = dynamic(() => import("./HousingMap").then((m) => m.HousingMap), { ssr: false, loading: () => <p>Loading map...</p> });
 
 type Data = { settings: Settings; bookings: Booking[]; storage: "redis" | "file"; emailReady: boolean };
-type Tab = "overview" | "calendar" | "bookings" | "housing" | "zones" | "settings";
-const TAB_LABEL: Record<Tab, string> = { overview: "Overview", calendar: "Calendar", bookings: "Bookings", housing: "Housing map", zones: "Zones", settings: "Settings" };
+type Tab = "overview" | "routes" | "calendar" | "bookings" | "housing" | "zones" | "settings";
+const TAB_LABEL: Record<Tab, string> = { overview: "Overview", routes: "Routes", calendar: "Calendar", bookings: "Bookings", housing: "Housing map", zones: "Zones", settings: "Settings" };
 
 const STATUS_BADGE: Record<Booking["status"], string> = {
   pending: "amber",
@@ -94,6 +95,8 @@ export function AdminApp() {
             <p>Loading...</p>
           ) : tab === "overview" ? (
             <Overview data={data} onOpen={setOpen} onConfirm={(c) => act(c, { type: "confirm" })} />
+          ) : tab === "routes" ? (
+            <RoutesView zones={data.settings.zones} />
           ) : tab === "calendar" ? (
             <CalendarView data={data} onOpen={setOpen} />
           ) : tab === "bookings" ? (
@@ -676,9 +679,19 @@ function SettingsForm({ settings, onSaved }: { settings: Settings; onSaved: () =
           <input type="number" min={1} value={s.homeCap} onChange={num("homeCap")} />
         </div>
         <div className="field">
-          <label>Cuts per day (capacity)</label>
+          <label>Homes per day (most)</label>
           <input type="number" min={1} value={s.dailyCapacity} onChange={num("dailyCapacity")} />
           <div className="hint">Raise this when you add a crew or Cedrick joins.</div>
+        </div>
+        <div className="field">
+          <label>Minutes per home</label>
+          <input type="number" min={5} value={s.minutesPerHome} onChange={num("minutesPerHome")} />
+          <div className="hint">Average for one person, trim and blow included. Used to estimate each day&apos;s hours.</div>
+        </div>
+        <div className="field">
+          <label>Longest planned day (minutes)</label>
+          <input type="number" min={60} step={15} value={s.maxDayMinutes} onChange={num("maxDayMinutes")} />
+          <div className="hint">Cutting plus driving. 660 = 11 hours, leaving room under your 12-hour limit.</div>
         </div>
         <div className="field">
           <label>Payment hold (hours)</label>

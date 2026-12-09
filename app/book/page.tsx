@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Pre-book your 2027 lawn cuts" };
 
 export default async function BookPage() {
-  const { settings, bookings } = await loadAll();
-  const a = publicAvailability(settings, bookings);
+  const { settings, bookings, locks } = await loadAll();
+  const a = publicAvailability(settings, bookings, locks);
   const p = a.prices;
   return (
     <>

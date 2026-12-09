@@ -4,6 +4,7 @@ import path from "path";
 import { DEFAULT_SETTINGS, type Settings } from "./config";
 import type { Booking } from "./types";
 import { seedHomes, type Home } from "./homes";
+import type { DayLock } from "./planner";
 
 /*
  * Storage layer.
@@ -16,6 +17,7 @@ const BOOKINGS_KEY = "asran:bookings";
 const SETTINGS_KEY = "asran:settings";
 const LOCK_KEY = "asran:lock";
 const HOMES_KEY = "asran:homes";
+const LOCKS_KEY = "asran:locks";
 
 const redisUrl = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const redisToken = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -40,7 +42,7 @@ async function redis<T = unknown>(command: (string | number)[]): Promise<T> {
 
 const dataDir = process.env.ASRAN_DATA_DIR || (process.env.VERCEL ? "/tmp/asran-data" : path.join(process.cwd(), ".data"));
 const dataFile = path.join(dataDir, "store.json");
-type FileShape = { bookings: Record<string, Booking>; settings: Partial<Settings> | null; homes?: Record<string, Home> };
+type FileShape = { bookings: Record<string, Booking>; settings: Partial<Settings> | null; homes?: Record<string, Home>; locks?: Record<string, DayLock> };
 
 async function readFile(): Promise<FileShape> {
   try {
@@ -180,6 +182,28 @@ export async function deleteAddedHome(id: string): Promise<void> {
   } else {
     const data = await readFile();
     if (data.homes) delete data.homes[id];
+    await writeFile(data);
+  }
+}
+
+/* ---------------- day locks ---------------- */
+
+export async function getLocks(): Promise<Record<string, DayLock>> {
+  if (storageMode() === "redis") {
+    const flat = await redis<string[]>(["HGETALL", LOCKS_KEY]);
+    const out: Record<string, DayLock> = {};
+    for (let i = 1; i < flat.length; i += 2) out[flat[i - 1]] = JSON.parse(flat[i]) as DayLock;
+    return out;
+  }
+  return (await readFile()).locks ?? {};
+}
+
+export async function saveLock(lock: DayLock): Promise<void> {
+  if (storageMode() === "redis") {
+    await redis(["HSET", LOCKS_KEY, lock.date, JSON.stringify(lock)]);
+  } else {
+    const data = await readFile();
+    data.locks = { ...(data.locks ?? {}), [lock.date]: lock };
     await writeFile(data);
   }
 }

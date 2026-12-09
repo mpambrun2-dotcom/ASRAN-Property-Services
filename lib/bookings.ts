@@ -4,7 +4,9 @@ import { buildQuote, currentPhase, isBookableDate, normalizeHouseNumber, weekday
 import { zoneAt } from "./zones";
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-import { getSettings, listBookings, saveBooking, getBooking, withLock } from "./store";
+import { getLocks, getSettings, listBookings, saveBooking, getBooking, withLock } from "./store";
+import { datesThatDontFit, isLockDue, zoneSpots, type DayLock } from "./planner";
+import { ensureLocks } from "./schedule";
 import type { Booking, CustomerType, PublicBooking } from "./types";
 
 const ACTIVE: Booking["status"][] = ["pending", "confirmed"];
@@ -29,10 +31,11 @@ export async function refreshExpired(bookings: Booking[], now = new Date()): Pro
   return out;
 }
 
-export async function loadAll(): Promise<{ settings: Settings; bookings: Booking[] }> {
-  const [settings, raw] = await Promise.all([getSettings(), listBookings()]);
-  const bookings = await refreshExpired(raw);
-  return { settings, bookings };
+export async function loadAll(): Promise<{ settings: Settings; bookings: Booking[]; locks: Record<string, DayLock> }> {
+  const [settings, raw, rawLocks] = await Promise.all([getSettings(), listBookings(), getLocks()]);
+  const fresh = await refreshExpired(raw);
+  const { bookings, locks } = await ensureLocks(settings, fresh, rawLocks);
+  return { settings, bookings, locks };
 }
 
 export function dayLoad(bookings: Booking[]): Record<string, number> {
@@ -57,7 +60,7 @@ export function firstCutsUsed(bookings: Booking[], houseNumber: string): number 
     .reduce((n, b) => n + b.cuts.filter((c) => c.priceTier === "first").length, 0);
 }
 
-export function publicAvailability(settings: Settings, bookings: Booking[]) {
+export function publicAvailability(settings: Settings, bookings: Booking[], locks?: Record<string, DayLock>) {
   const homes = activeHomes(bookings);
   return {
     seasonYear: settings.seasonYear,
@@ -69,6 +72,7 @@ export function publicAvailability(settings: Settings, bookings: Booking[]) {
     operatingDays: settings.operatingDays,
     blackoutDates: settings.blackoutDates,
     dailyCapacity: settings.dailyCapacity,
+    lockTime: settings.lockTime,
     homeCap: settings.homeCap,
     homesBooked: homes.size,
     homesLeft: Math.max(0, settings.homeCap - homes.size),
@@ -79,6 +83,8 @@ export function publicAvailability(settings: Settings, bookings: Booking[]) {
     etransferEmail: settings.etransferEmail,
     dayLoad: dayLoad(bookings),
     zones: settings.zones,
+    /** Homes each zone can still add on each of its days (only on the booking page). */
+    zoneSpots: locks ? zoneSpots({ settings, bookings, locks }) : null,
   };
 }
 
@@ -185,7 +191,7 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
   if (input.dates.length === 0) throw new BookingError("Please choose at least one cut date on the calendar.", "dates");
 
   return withLock(async () => {
-    const { settings, bookings } = await loadAll();
+    const { settings, bookings, locks } = await loadAll();
     if (!settings.bookingOpen) throw new BookingError("Online booking is paused right now. Please email us.");
     if (input.dates.length > settings.maxCutsPerBooking)
       throw new BookingError(`Please choose ${settings.maxCutsPerBooking} cut dates or fewer per booking.`, "dates");
@@ -197,9 +203,10 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
       if (zone.day !== null && weekday(d) !== zone.day)
         throw new BookingError(`${zone.code} (${zone.name}) is serviced on ${DAY_NAMES[zone.day]}s. Please pick ${DAY_NAMES[zone.day]}s on the calendar.`, "dates");
     }
-    const load = dayLoad(bookings);
-    const full = input.dates.filter((d) => (load[d] ?? 0) >= settings.dailyCapacity);
-    if (full.length) throw new BookingError(`These days just filled up: ${full.join(", ")}. Please pick other dates.`, "dates");
+    const locked = input.dates.filter((d) => locks[d] || isLockDue(d, settings, now));
+    if (locked.length) throw new BookingError(`The route for ${locked.join(", ")} is already set. Please pick a later week.`, "dates");
+    const full = datesThatDontFit({ settings, bookings, locks }, zone, input.lat, input.lng, input.dates);
+    if (full.length) throw new BookingError(`These weeks just filled up for your area: ${full.join(", ")}. Please pick other weeks.`, "dates");
 
     const taken = new Set(
       bookings.filter((b) => ACTIVE.includes(b.status) && b.houseNumber === houseNumber).flatMap((b) => b.cuts.map((c) => c.date)),

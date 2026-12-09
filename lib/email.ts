@@ -104,3 +104,29 @@ export async function sendBookingConfirmed(b: Booking, settings: Settings) {
     settings.etransferEmail,
   );
 }
+
+/** 6 PM the evening before: "We're cutting tomorrow." */
+export async function sendHeadsUp(b: Booking, date: string, moved: boolean) {
+  const day = prettyDate(date, { year: "numeric" });
+  const body = `<p>Hi ${esc(b.name)},</p>
+<p><b>We're cutting your lawn tomorrow, ${day}</b> (house #${esc(b.houseNumberDisplay)}).${
+    moved ? " That's a different day from your area's usual day this week, so we can keep our routes full." : ""
+  }</p>
+<p>To help us get it done quickly:</p>
+<ul>
+<li>Pick up toys, hoses, garbage and anything else on the lawn.</li>
+<li>${b.dogs ? "<b>Please keep your dogs inside</b> while we're there." : "Keep pets inside while we're there."}</li>
+<li>Unlock any gates we need to get through${b.access ? ` (your note: ${esc(b.access)})` : ""}.</li>
+</ul>
+<p>Need to change something? Reply to this email or call us as soon as you can.</p>`;
+  return send(b.email, `We're cutting your lawn tomorrow (${day})`, shell("See you tomorrow", body), ownerEmail);
+}
+
+/** Morning of: "We're on our way today." */
+export async function sendOnTheWay(b: Booking, date: string) {
+  const body = `<p>Hi ${esc(b.name)},</p>
+<p><b>ASRAN is cutting your lawn today</b> (house #${esc(b.houseNumberDisplay)}). Please make sure the yard is clear, ${
+    b.dogs ? "your dogs are inside" : "pets are inside"
+  } and gates are unlocked.</p><p>Thank you for supporting a local, Indigenous-owned business.</p>`;
+  return send(b.email, `We're cutting your lawn today`, shell("We're on our way today", body), ownerEmail);
+}

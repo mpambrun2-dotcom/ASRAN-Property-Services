@@ -7,7 +7,17 @@ import { addDays, formatISO, isBookableDate, parseDate, prettyDate, todayInSask,
 export type CalendarAvailability = Pick<
   Settings,
   "calendarStart" | "calendarEnd" | "operatingDays" | "blackoutDates" | "dailyCapacity" | "maxCutsPerBooking" | "openingDay"
-> & { dayLoad: Record<string, number>; /** Weekdays this customer's zone is serviced on. */ allowedDays?: number[] };
+> & {
+  dayLoad: Record<string, number>;
+  /** Weekdays this customer's zone is serviced on. */ allowedDays?: number[];
+  /** Homes this customer's zone can still add on each date (from the weekly planner). */ spots?: Record<string, number> | null;
+  lockTime?: string;
+};
+
+function spotsLeft(date: string, a: CalendarAvailability) {
+  if (a.spots) return a.spots[date] ?? 0;
+  return Math.max(0, a.dailyCapacity - (a.dayLoad[date] ?? 0));
+}
 
 type DayState = "closed" | "full" | "filling" | "open";
 
@@ -17,9 +27,9 @@ export function dayState(date: string, a: CalendarAvailability): DayState {
   const settingsLike = { ...a } as unknown as Settings;
   if (!isBookableDate(date, settingsLike)) return "closed";
   if (a.allowedDays && !a.allowedDays.includes(weekday(date))) return "closed";
-  const load = a.dayLoad[date] ?? 0;
-  if (load >= a.dailyCapacity) return "full";
-  if (load >= Math.ceil(a.dailyCapacity * 0.7)) return "filling";
+  const left = spotsLeft(date, a);
+  if (left <= 0) return "full";
+  if (left <= 6) return "filling";
   return "open";
 }
 
@@ -138,7 +148,7 @@ export function BookingCalendar({
           if (!date) return <div className="day blank" key={`b${i}`} />;
           const state = dayState(date, availability);
           const isSel = selected.includes(date);
-          const left = Math.max(0, availability.dailyCapacity - (availability.dayLoad[date] ?? 0));
+          const left = spotsLeft(date, availability);
           const disabled = !isSel && (state === "closed" || state === "full");
           const label =
             state === "closed" ? "" : state === "full" ? "Full" : isSel ? "Selected" : state === "filling" ? `${left} left` : "Open";

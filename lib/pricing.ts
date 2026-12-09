@@ -127,5 +127,7 @@ export function isBookableDate(date: string, settings: Settings, now = new Date(
   if (!settings.operatingDays.includes(weekday(date))) return false;
   if (settings.blackoutDates.includes(date)) return false;
   if (date <= todayInSask(now)) return false;
+  // Each day's route locks at 6 AM the day before.
+  if (now.getTime() >= new Date(`${addDays(date, -1)}T${settings.lockTime ?? "06:00"}:00-06:00`).getTime()) return false;
   return true;
 }
