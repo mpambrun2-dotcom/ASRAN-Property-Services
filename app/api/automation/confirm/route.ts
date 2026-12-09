@@ -1,0 +1,32 @@
+import { NextResponse } from "next/server";
+import { ActionError, applyAction } from "@/lib/actions";
+import { isAutomation } from "@/lib/auth";
+import { getBooking } from "@/lib/store";
+
+/** Confirms a booking after the checker matched an e-transfer (amount + sender email). */
+export async function POST(request: Request) {
+  if (!isAutomation(request)) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  const { code, amount, senderEmail, messageHasCode, reference } = (await request.json().catch(() => ({}))) as {
+    code?: string;
+    amount?: number;
+    senderEmail?: string;
+    messageHasCode?: boolean;
+    reference?: string;
+  };
+  if (!code) return NextResponse.json({ error: "Missing code." }, { status: 400 });
+  const booking = await getBooking(code);
+  if (!booking) return NextResponse.json({ error: "Booking not found." }, { status: 404 });
+  if (booking.status !== "pending") return NextResponse.json({ error: `Booking is ${booking.status}, not pending. Owner review needed.` }, { status: 409 });
+  if (Number(amount) !== booking.total) return NextResponse.json({ error: `Amount ${amount} does not match ${booking.total}.` }, { status: 409 });
+  // Interac notices don't always show the sender's email, so the booking code in the e-transfer message also counts.
+  const emailMatches = (senderEmail || "").toLowerCase() === booking.email;
+  if (!emailMatches && messageHasCode !== true)
+    return NextResponse.json({ error: "Neither the sender email nor the e-transfer message matches this booking." }, { status: 409 });
+  try {
+    const updated = await applyAction(code, { type: "confirm", by: "e-transfer checker", paymentNote: `Interac e-transfer ${reference ?? ""}`.trim() });
+    return NextResponse.json({ booking: updated });
+  } catch (err) {
+    if (err instanceof ActionError) return NextResponse.json({ error: err.message }, { status: 409 });
+    throw err;
+  }
+}
