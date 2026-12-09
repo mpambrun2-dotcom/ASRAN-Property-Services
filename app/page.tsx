@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SiteFooter } from "@/components/SiteFooter";
+import { ServiceArea } from "@/components/ServiceArea";
 import { SiteHeader } from "@/components/SiteHeader";
 import { loadAll, publicAvailability } from "@/lib/bookings";
 import { BUSINESS } from "@/lib/config";
@@ -260,6 +261,18 @@ export default async function HomePage() {
                 <p>Yard cleanups with our partner, CGC Landscaping. You'll be able to book these online soon.</p>
               </article>
             </div>
+          </div>
+        </section>
+
+        <section className="section sage" id="area" aria-labelledby="area-title">
+          <div className="wrap">
+            <div className="section-head">
+              <h2 id="area-title">Where we work</h2>
+              <p className="lead">
+                We cut by zone, so the crew works one part of the Nation each day. Tap a zone to see its service day.
+              </p>
+            </div>
+            <ServiceArea zones={a.zones} />
           </div>
         </section>
 

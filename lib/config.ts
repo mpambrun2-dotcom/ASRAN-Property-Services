@@ -1,3 +1,5 @@
+import { DEFAULT_ZONES, type Zone } from "./zones";
+
 // ASRAN Property Services - business configuration.
 // Values in DEFAULT_SETTINGS can be changed from the owner dashboard (/admin) without rebuilding the site.
 
@@ -58,6 +60,8 @@ export type Settings = {
   };
   /** Dates closed for booking (holidays, ceremonies, equipment days). */
   blackoutDates: string[];
+  /** Colour-coded service zones shown on the map. */
+  zones: Zone[];
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -84,4 +88,5 @@ export const DEFAULT_SETTINGS: Settings = {
     addonBlow: 5,
   },
   blackoutDates: [],
+  zones: DEFAULT_ZONES,
 };

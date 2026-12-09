@@ -4,9 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { WORKERS, type Settings } from "@/lib/config";
 import { addDays, formatISO, money, parseDate, prettyDate, prettyDateTime, todayInSask, weekday } from "@/lib/pricing";
 import type { Booking, BookedCut } from "@/lib/types";
+import { ZonesEditor } from "./ZonesEditor";
 
 type Data = { settings: Settings; bookings: Booking[]; storage: "redis" | "file"; emailReady: boolean };
-type Tab = "overview" | "calendar" | "bookings" | "settings";
+type Tab = "overview" | "calendar" | "bookings" | "zones" | "settings";
 
 const STATUS_BADGE: Record<Booking["status"], string> = {
   pending: "amber",
@@ -67,7 +68,7 @@ export function AdminApp() {
         <div className="wrap">
           <strong style={{ color: "var(--straw)", fontFamily: "var(--display)", fontSize: "1.15rem" }}>ASRAN owner dashboard</strong>
           <nav className="admin-tabs" aria-label="Dashboard sections">
-            {(["overview", "calendar", "bookings", "settings"] as Tab[]).map((t) => (
+            {(["overview", "calendar", "bookings", "zones", "settings"] as Tab[]).map((t) => (
               <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
                 {t[0].toUpperCase() + t.slice(1)}
               </button>
@@ -93,6 +94,8 @@ export function AdminApp() {
             <CalendarView data={data} onOpen={setOpen} />
           ) : tab === "bookings" ? (
             <BookingsTable data={data} onOpen={setOpen} />
+          ) : tab === "zones" ? (
+            <ZonesEditor initial={data.settings.zones} onSaved={load} />
           ) : (
             <SettingsForm settings={data.settings} onSaved={load} />
           )}

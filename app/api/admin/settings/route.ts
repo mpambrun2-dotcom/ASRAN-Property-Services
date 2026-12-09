@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/auth";
 import type { Settings } from "@/lib/config";
 import { getSettings, mergeSettings, saveSettings } from "@/lib/store";
+import { sanitizeZones } from "@/lib/zones";
 
 const isDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
@@ -21,6 +22,11 @@ export async function PUT(request: Request) {
   if (!/^\d{2}:\d{2}$/.test(next.openingTime)) return NextResponse.json({ error: "Opening time must look like 07:00." }, { status: 422 });
   for (const n of [next.dailyCapacity, next.homeCap, next.holdHours, next.maxCutsPerBooking])
     if (!Number.isFinite(n) || n < 1) return NextResponse.json({ error: "Numbers must be 1 or more." }, { status: 422 });
+  if (body.zones !== undefined) {
+    const zones = sanitizeZones(body.zones);
+    if (!zones || zones.length === 0) return NextResponse.json({ error: "Each zone needs a name and at least 3 corners." }, { status: 422 });
+    next.zones = zones;
+  }
   next.blackoutDates = (next.blackoutDates || []).filter(isDate);
   next.operatingDays = (next.operatingDays || []).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6);
   await saveSettings(next);

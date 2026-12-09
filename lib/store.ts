@@ -74,6 +74,7 @@ export function mergeSettings(stored: Partial<Settings> | null): Settings {
     ...DEFAULT_SETTINGS,
     ...stored,
     prices: { ...DEFAULT_SETTINGS.prices, ...(stored.prices ?? {}) },
+    zones: Array.isArray(stored.zones) && stored.zones.length ? stored.zones : structuredClone(DEFAULT_SETTINGS.zones),
   };
 }
 

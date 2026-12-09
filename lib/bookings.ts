@@ -75,6 +75,7 @@ export function publicAvailability(settings: Settings, bookings: Booking[]) {
     prices: settings.prices,
     etransferEmail: settings.etransferEmail,
     dayLoad: dayLoad(bookings),
+    zones: settings.zones,
   };
 }
 
