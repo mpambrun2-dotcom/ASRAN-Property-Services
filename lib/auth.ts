@@ -26,7 +26,7 @@ export function checkPassword(attempt: string) {
 }
 
 export function sessionValue() {
-  const expires = Date.now() + 1000 * 60 * 60 * 24 * 14; // 14 days
+  const expires = Date.now() + 1000 * 60 * 60 * 24 * 60; // 60 days
   return `${expires}.${sign(String(expires))}`;
 }
 
