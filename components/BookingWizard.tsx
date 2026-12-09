@@ -21,7 +21,7 @@ type Form = {
   website: string; // honeypot
 };
 
-const STEPS = ["Your property", "Choose dates", "Add-ons & review"];
+const STEPS = ["Your property", "Cut days", "Add-ons and review"];
 const AREAS = ["Onion Lake village", "Rural / acreage", "Business / community property", "Other (we'll confirm)"];
 
 export function BookingWizard({ initial }: { initial: Availability }) {
@@ -152,7 +152,7 @@ export function BookingWizard({ initial }: { initial: Availability }) {
         <div className="steps" role="tablist" aria-label="Booking steps">
           {STEPS.map((s, i) => (
             <button key={s} type="button" role="tab" aria-selected={step === i} className={step === i ? "on" : i < step ? "done" : ""} onClick={() => go(i)}>
-              {i < step ? "✓ " : `${i + 1}. `}
+              {i < step ? "✓ " : `${i + 1}  `}
               {s}
             </button>
           ))}
@@ -239,7 +239,7 @@ export function BookingWizard({ initial }: { initial: Availability }) {
             <div className="actions">
               <span />
               <button type="button" className="btn btn-gold" onClick={() => go(1)}>
-                Next: choose dates →
+                Next: choose dates
               </button>
             </div>
           </div>
@@ -257,10 +257,10 @@ export function BookingWizard({ initial }: { initial: Availability }) {
             {submitError && step === 1 && <div className="form-error">{submitError}</div>}
             <div className="actions">
               <button type="button" className="btn btn-line" onClick={() => go(0)}>
-                ← Back
+                Back
               </button>
               <button type="button" className="btn btn-gold" onClick={() => go(2)}>
-                Next: add-ons & review →
+                Next: add-ons and review
               </button>
             </div>
           </div>
@@ -268,19 +268,19 @@ export function BookingWizard({ initial }: { initial: Availability }) {
 
         {step === 2 && (
           <div>
-            <h2>Add-ons & review</h2>
+            <h2>Add-ons and review</h2>
             <div className="field">
               <span className="label">Add to every cut (optional)</span>
               <div className="choice-row">
                 <label className={`choice${addons.trim ? " on" : ""}`}>
                   <input type="checkbox" checked={addons.trim} onChange={(e) => setAddons((a) => ({ ...a, trim: e.target.checked }))} />
-                  <b>Trimming +{money(p.addonTrim)}</b>
-                  <small>Fence lines, buildings & obstacles</small>
+                  <b>Trimming, {money(p.addonTrim)} a cut</b>
+                  <small>Fence lines, buildings and tight spots</small>
                 </label>
                 <label className={`choice${addons.blow ? " on" : ""}`}>
                   <input type="checkbox" checked={addons.blow} onChange={(e) => setAddons((a) => ({ ...a, blow: e.target.checked }))} />
-                  <b>Blowing +{money(p.addonBlow)}</b>
-                  <small>Clippings off driveways & walkways</small>
+                  <b>Blowing, {money(p.addonBlow)} a cut</b>
+                  <small>Clears clippings off driveways and walkways</small>
                 </label>
               </div>
             </div>
@@ -290,7 +290,7 @@ export function BookingWizard({ initial }: { initial: Availability }) {
             </div>
 
             <div className="terms" role="region" aria-label="Booking terms">
-              <b>Booking terms: please read</b>
+              <b>Before you book</b>
               <ul>
                 <li>
                   <b>Your booking is held for a maximum of {avail.holdHours} hours</b> while we wait for your Interac e-transfer. If it isn't received in that time,
@@ -317,10 +317,10 @@ export function BookingWizard({ initial }: { initial: Availability }) {
             {submitError && <div className="form-error">{submitError}</div>}
             <div className="actions">
               <button type="button" className="btn btn-line" onClick={() => go(1)}>
-                ← Back
+                Back
               </button>
               <button type="button" className="btn btn-gold" onClick={submit} disabled={submitting}>
-                {submitting ? "Saving..." : full ? "Join the waitlist" : `Hold my dates · ${money(quote.total)}`}
+                {submitting ? "Saving..." : full ? "Join the waitlist" : `Hold my dates for ${money(quote.total)}`}
               </button>
             </div>
           </div>
@@ -361,16 +361,16 @@ export function BookingWizard({ initial }: { initial: Availability }) {
           </div>
         )}
         <div className="total">
-          <span style={{ fontSize: "1rem", fontFamily: "var(--sans)", color: "var(--cream-200)" }}>Total</span>
-          <span>{money(quote.total)}</span>
+          <span>Total</span>
+          <b>{money(quote.total)}</b>
         </div>
         {form.customerType === "residential" && avail.phase === "prebook" && firstCutsLeft !== null && firstCutsLeft < p.prebookResidentialFirstCount && (
-          <p className="note" style={{ color: "var(--gold-300)", marginTop: 10 }}>
+          <p className="note" style={{ color: "var(--straw)", marginTop: 10 }}>
             This house number already used {p.prebookResidentialFirstCount - firstCutsLeft} of its {money(p.prebookResidentialFirst)} cuts.
           </p>
         )}
-        <p className="note" style={{ color: "#a9b9a9", marginTop: 12, marginBottom: 0 }}>
-          Pay by Interac e-transfer after you hold your dates. {avail.homesLeft} of {avail.homeCap} home spots left.
+        <p className="note" style={{ color: "#a9b8a5", marginTop: 14, marginBottom: 0 }}>
+          You pay by Interac e-transfer after you hold your dates.
         </p>
       </aside>
     </div>

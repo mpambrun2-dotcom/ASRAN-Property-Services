@@ -65,7 +65,7 @@ export function AdminApp() {
     <div className="admin">
       <div className="admin-bar">
         <div className="wrap">
-          <strong style={{ color: "var(--gold-400)", fontFamily: "var(--serif)", fontSize: "1.15rem" }}>ASRAN · Owner dashboard</strong>
+          <strong style={{ color: "var(--straw)", fontFamily: "var(--display)", fontSize: "1.15rem" }}>ASRAN owner dashboard</strong>
           <nav className="admin-tabs" aria-label="Dashboard sections">
             {(["overview", "calendar", "bookings", "settings"] as Tab[]).map((t) => (
               <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
@@ -294,7 +294,7 @@ function CalendarView({ data, onOpen }: { data: Data; onOpen: (c: string) => voi
       </div>
       <div className="admin-cal">
         {DOW.map((d) => (
-          <div className="dow" key={d} style={{ textAlign: "center", fontSize: "0.75rem", fontWeight: 800, color: "var(--muted)" }}>
+          <div className="dow" key={d} style={{ textAlign: "center", fontSize: "0.75rem", fontWeight: 800, color: "var(--ink-2)" }}>
             {d}
           </div>
         ))}

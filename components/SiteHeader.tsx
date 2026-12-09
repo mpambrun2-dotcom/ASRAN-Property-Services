@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useState } from "react";
 
 const links = [
-  { href: "/#pricing", label: "Pricing" },
   { href: "/#how", label: "How it works" },
-  { href: "/#about", label: "About" },
-  { href: "/#faq", label: "FAQ" },
-  { href: "/#contact", label: "Contact" },
+  { href: "/#pricing", label: "Prices" },
+  { href: "/#about", label: "About us" },
+  { href: "/#faq", label: "Questions" },
+  { href: "/book/find", label: "My booking" },
 ];
 
 export function SiteHeader() {
@@ -18,10 +18,10 @@ export function SiteHeader() {
       <a className="skip" href="#main">Skip to content</a>
       <div className="wrap">
         <Link className="brand" href="/" onClick={() => setOpen(false)}>
-          <img src="/asran-logo.jpg" alt="" width={44} height={44} />
+          <img src="/asran-logo.jpg" alt="" width={46} height={46} />
           <span>
             ASRAN
-            <small>PROPERTY SERVICES</small>
+            <small>Property Services</small>
           </span>
         </Link>
         <button className="menu-toggle" aria-expanded={open} aria-controls="site-nav" onClick={() => setOpen((v) => !v)}>
@@ -34,7 +34,7 @@ export function SiteHeader() {
             </Link>
           ))}
           <Link className="btn btn-gold btn-sm" href="/book" onClick={() => setOpen(false)}>
-            Pre-book 2027
+            Pre-book now
           </Link>
         </nav>
       </div>

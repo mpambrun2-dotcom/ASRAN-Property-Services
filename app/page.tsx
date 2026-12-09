@@ -7,37 +7,39 @@ import { money, prettyDate } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
 
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
 export default async function HomePage() {
   const { settings, bookings } = await loadAll();
   const a = publicAvailability(settings, bookings);
   const p = a.prices;
   const prebook = a.phase === "prebook";
-  const pct = Math.min(100, Math.round((a.homesBooked / a.homeCap) * 100));
-  const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const ops = [...a.operatingDays].sort();
   const serviceDays =
-    ops.length && ops.every((d, i) => i === 0 || d === ops[i - 1] + 1) && ops.length > 2
-      ? `${dayNames[ops[0]]} to ${dayNames[ops[ops.length - 1]]}`
-      : ops.map((d) => dayNames[d]).join(", ");
-  const openingText = a.openingDay ? `${prettyDate(a.openingDay, { year: "numeric", weekday: "long", month: "long" })} at 7:00 AM` : "opening day (date to be announced)";
+    ops.length > 2 && ops.every((d, i) => i === 0 || d === ops[i - 1] + 1)
+      ? `${DAY_NAMES[ops[0]]} to ${DAY_NAMES[ops[ops.length - 1]]}`
+      : ops.map((d) => DAY_NAMES[d]).join(", ");
+  const openingDate = a.openingDay ? prettyDate(a.openingDay, { year: "numeric", weekday: "long", month: "long" }) : null;
+  const openingText = openingDate ? `7:00 AM on ${openingDate}` : "7:00 AM on opening day";
 
   const faqs: { q: string; a: React.ReactNode }[] = [
     {
-      q: "How does the $40 pre-booking deal work?",
+      q: "How does the $40 pre-booking price work?",
       a: (
         <>
-          Homes that pre-book before {openingText} pay <b>{money(p.prebookResidentialFirst)} per cut for their first {p.prebookResidentialFirstCount} cuts</b>. Any
-          extra cuts you pre-book are {money(p.prebookResidentialAfter)} each. The deal is limited to {p.prebookResidentialFirstCount} cuts per house number.
-          Business properties pre-book at {money(p.prebookBusiness)} per cut.
+          Homes that book before {openingText} pay {money(p.prebookResidentialFirst)} a cut for their first {p.prebookResidentialFirstCount} cuts. Any extra cuts
+          you book before then are {money(p.prebookResidentialAfter)} each. Each house number can get the {money(p.prebookResidentialFirst)} price on{" "}
+          {p.prebookResidentialFirstCount} cuts. Businesses pre-book at {money(p.prebookBusiness)} a cut.
         </>
       ),
     },
     {
-      q: "What happens on opening day?",
+      q: "What changes on opening day?",
       a: (
         <>
-          At 7:00 AM on opening day, pre-booking pricing ends. New bookings are {money(p.regularResidential)} per cut for homes and {money(p.regularBusiness)} for
-          businesses. Cuts you already paid for keep the price you booked at.
+          At 7:00 AM on opening day, new bookings move to {money(p.regularResidential)} a cut for homes and {money(p.regularBusiness)} for businesses. Cuts you
+          already paid for keep the price you booked at.
+          {!openingDate && " We'll announce the date here as soon as it's set."}
         </>
       ),
     },
@@ -45,8 +47,8 @@ export default async function HomePage() {
       q: "How do I pay?",
       a: (
         <>
-          By Interac e-transfer to <b>{a.etransferEmail}</b>. After you book, you'll get a booking code. Send the exact amount, put your booking code in the
-          message, and send it from the email you booked with. We confirm your dates once the e-transfer is received.
+          By Interac e-transfer to <b>{a.etransferEmail}</b>. When you book, you get a booking code. Send the exact amount from the email you booked with and put
+          your code in the message. Your dates are confirmed once the payment arrives.
         </>
       ),
     },
@@ -54,36 +56,35 @@ export default async function HomePage() {
       q: `Why is my booking only held for ${a.holdHours} hours?`,
       a: (
         <>
-          Spots are limited to {a.homeCap} homes this season, and each day has a set number of cuts. To keep it fair, unpaid bookings are held for a maximum of{" "}
-          {a.holdHours} hours. If we haven't received your e-transfer by then, the dates are released to other customers. You're welcome to book again if spots
-          are still open.
+          There are {a.homeCap} home spots this season and a set number of cuts each day. To keep it fair, unpaid bookings are held for up to {a.holdHours} hours.
+          If the e-transfer hasn't arrived by then, the dates go back on the calendar for someone else. You can book again if there's still room.
         </>
       ),
     },
     {
       q: "What if it rains on my cut day?",
-      a: "Weather happens. If rain or unsafe conditions delay a cut, we move it to the next available day and let you know. You don't lose a paid cut because of weather.",
+      a: "We move your cut to the next open day and let you know. You don't lose a paid cut because of weather.",
     },
     {
-      q: "What's included in a cut? What are the add-ons?",
+      q: "What's included in a cut?",
       a: (
         <>
-          Every visit includes mowing your lawn. You can add <b>trimming ({money(p.addonTrim)})</b> along fences, buildings and obstacles, and{" "}
-          <b>blowing ({money(p.addonBlow)})</b> to clear clippings off driveways and walkways. Add-ons are per cut.
+          Every visit includes mowing. Add trimming for {money(p.addonTrim)} to tidy fence lines, buildings and anything the mower can't reach, and blowing for{" "}
+          {money(p.addonBlow)} to clear clippings off driveways and walkways.
         </>
       ),
     },
     {
-      q: "Where do you work?",
-      a: "Onion Lake Cree Nation first. We plan routes village-first to keep costs down. Rural and acreage homes are welcome. Choose 'Rural' when you book and add directions.",
+      q: "Do you come out to rural homes?",
+      a: "Yes. We plan routes through the village first to keep prices down, and rural and acreage homes are welcome. Pick 'Rural / acreage' when you book and tell us how to find you.",
     },
     {
-      q: "What if all 100 spots are taken?",
-      a: "You can still join the waitlist. Don't send payment. We'll email you if a spot opens up.",
+      q: `What happens when all ${a.homeCap} spots are gone?`,
+      a: "You can still join the waitlist through the booking form. Don't send payment. We'll email you if a spot opens.",
     },
     {
-      q: "Can I cancel or change my dates?",
-      a: `Email ${BUSINESS.email} with your booking code. We'll do our best to move your dates if there's room on the calendar.`,
+      q: "Can I change or cancel my dates?",
+      a: `Email ${BUSINESS.email} with your booking code and we'll move your dates if there's room on the calendar.`,
     },
   ];
 
@@ -91,204 +92,205 @@ export default async function HomePage() {
     <>
       <SiteHeader />
       <main id="main">
-        <section className="hero">
-          <div className="wrap">
-            <div>
-              <p className="kicker">{prebook ? `${a.seasonYear} pre-booking is open` : `${a.seasonYear} season is open`}</p>
-              <h1>
-                Lock in your <em>{a.seasonYear}</em> lawn season before it fills up.
-              </h1>
-              <p className="lead">
-                Indigenous-owned weekly lawn care for {BUSINESS.serviceArea}. Pick your cut days on our calendar, send an e-transfer, and your yard is on the
-                schedule.
-              </p>
-              <div className="hero-actions">
-                <Link className="btn btn-gold" href="/book">
-                  {prebook ? "Pre-book my cuts" : "Book my cuts"} →
-                </Link>
-                <Link className="btn btn-ghost" href="#pricing">
-                  See pricing
-                </Link>
+        <section className="hero" aria-labelledby="hero-title">
+          <div className="hero-photo" aria-hidden="true" />
+          <div className="wrap hero-top">
+            <h1 id="hero-title">Your {a.seasonYear} lawn season starts here.</h1>
+            <p className="lead">
+              Weekly lawn cuts from an Indigenous-owned business in {BUSINESS.serviceArea}. Choose your days, send an e-transfer, and your yard is on our schedule.
+            </p>
+            <div className="hero-actions">
+              <Link className="btn btn-gold" href="/book">
+                {prebook ? "Pre-book my cuts" : "Book my cuts"}
+              </Link>
+              <Link className="btn btn-ghost" href="#how">
+                See how it works
+              </Link>
+            </div>
+          </div>
+
+          <div className="lawn">
+            <div className="wrap lawn-inner">
+              <div className="offer">
+                {prebook ? (
+                  <>
+                    <div className="big">
+                      <sup>$</sup>
+                      {p.prebookResidentialFirst}
+                    </div>
+                    <p className="what">a cut for your first {p.prebookResidentialFirstCount} cuts when you book before opening day</p>
+                    <p className="then">
+                      Extra cuts {money(p.prebookResidentialAfter)}. Businesses {money(p.prebookBusiness)} a cut.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <div className="big">
+                      <sup>$</sup>
+                      {p.regularResidential}
+                    </div>
+                    <p className="what">a cut for homes this season</p>
+                    <p className="then">Businesses {money(p.regularBusiness)} a cut.</p>
+                  </>
+                )}
+              </div>
+
+              <div className="spots-card">
+                <h2>
+                  {a.homesLeft} of {a.homeCap} home spots left
+                </h2>
+                <p>We're taking {a.homeCap} homes in our first season so every yard gets proper care.</p>
+                <div className="blades" role="img" aria-label={`${a.homesBooked} of ${a.homeCap} home spots booked`}>
+                  {Array.from({ length: a.homeCap }, (_, i) => (
+                    <span key={i} className={`blade${i < a.homesBooked ? " taken" : ""}`} />
+                  ))}
+                </div>
+                <div className="blades-key" aria-hidden="true">
+                  <span>
+                    <i style={{ background: "var(--gold)" }} />
+                    Booked
+                  </span>
+                  <span>
+                    <i style={{ background: "rgba(240,217,143,.3)" }} />
+                    Still open
+                  </span>
+                </div>
               </div>
             </div>
-            <aside className="hero-card" aria-label="Current offer">
-              {prebook ? (
-                <>
-                  <h2>Pre-booking special</h2>
-                  <div className="price-big">
-                    {money(p.prebookResidentialFirst)} <span>per cut · first {p.prebookResidentialFirstCount} cuts per home</span>
-                  </div>
-                  <ul>
-                    <li>Extra pre-booked cuts {money(p.prebookResidentialAfter)} each</li>
-                    <li>Business properties {money(p.prebookBusiness)} per cut</li>
-                    <li>Ends at 7:00 AM on opening day</li>
-                  </ul>
-                </>
-              ) : (
-                <>
-                  <h2>{a.seasonYear} season pricing</h2>
-                  <div className="price-big">
-                    {money(p.regularResidential)} <span>per cut · homes</span>
-                  </div>
-                  <ul>
-                    <li>Business properties {money(p.regularBusiness)} per cut</li>
-                    <li>
-                      Trim {money(p.addonTrim)} · Blowing {money(p.addonBlow)}
-                    </li>
-                  </ul>
-                </>
-              )}
-              <div className="spots">
-                <div className="spots-bar" aria-hidden="true">
-                  <i style={{ width: `${pct}%` }} />
-                </div>
-                <p>
-                  <b>{a.homesLeft}</b> of {a.homeCap} home spots left for {a.seasonYear}
-                </p>
-              </div>
-            </aside>
           </div>
         </section>
 
-        <section className="section" id="how">
+        <section className="section" id="how" aria-labelledby="how-title">
           <div className="wrap">
             <div className="section-head">
-              <p className="kicker">How it works</p>
-              <h2>Three steps to secure your spot</h2>
-              <p className="lead">No phone tag. Book online in a few minutes, any time.</p>
+              <h2 id="how-title">Booking takes about five minutes</h2>
+              <p className="lead">No phone tag. Book from your phone any time, day or night.</p>
             </div>
-            <div className="grid g3">
-              <article className="card">
-                <span className="num">1</span>
+            <ol className="steps-line">
+              <li>
                 <h3>Pick your cut days</h3>
-                <p>Enter your house number and choose your dates on the calendar. Green days are open, yellow days are filling up, red days are full.</p>
-              </article>
-              <article className="card">
-                <span className="num">2</span>
+                <p>Enter your house number and tap the days you want on the calendar. Green days are open and red days are full.</p>
+              </li>
+              <li>
                 <h3>Send your e-transfer</h3>
                 <p>
-                  Within <b>{a.holdHours} hours</b>, e-transfer the exact amount to <b>{a.etransferEmail}</b> with your booking code in the message.
+                  Within {a.holdHours} hours, send the exact amount to {a.etransferEmail} with your booking code in the message.
                 </p>
-              </article>
-              <article className="card">
-                <span className="num">3</span>
-                <h3>You're booked</h3>
-                <p>Once your payment is matched, your dates are confirmed and you'll get a confirmation email. We handle the rest.</p>
-              </article>
-            </div>
+              </li>
+              <li>
+                <h3>You're on the schedule</h3>
+                <p>We match your payment, confirm your dates and email you. Then we take care of the yard.</p>
+              </li>
+            </ol>
           </div>
         </section>
 
-        <section className="section alt" id="pricing">
+        <section className="section sage" id="pricing" aria-labelledby="price-title">
           <div className="wrap">
             <div className="section-head">
-              <p className="kicker">{a.seasonYear} pricing</p>
-              <h2>Simple, upfront prices</h2>
-              <p className="lead">Pay per cut. Book as many weekly cuts as you like. Prices in Canadian dollars.</p>
+              <h2 id="price-title">{a.seasonYear} prices</h2>
+              <p className="lead">You pay for each cut and book as many weeks as you like.</p>
             </div>
-            <div className="grid g2">
-              <article className={`card price-card${prebook ? " feature" : ""}`}>
-                {prebook && <span className="badge">Best value · now</span>}
-                <h3>Pre-booking · before opening day</h3>
-                <p className="note">Ends at 7:00 AM on {openingText}.</p>
-                <div className="price-row">
-                  <span>Homes · first {p.prebookResidentialFirstCount} cuts</span>
-                  <strong>{money(p.prebookResidentialFirst)}</strong>
+            <div className="price-board">
+              <div className={`price-col${prebook ? " now" : ""}`}>
+                {prebook && <span className="tag">Available now</span>}
+                <h3>Pre-booking</h3>
+                <p className="when">Until {openingText}</p>
+                <div className="price-line">
+                  <span>Homes, first {p.prebookResidentialFirstCount} cuts</span>
+                  <b>{money(p.prebookResidentialFirst)}</b>
                 </div>
-                <div className="price-row">
-                  <span>Homes · each extra pre-booked cut</span>
-                  <strong>{money(p.prebookResidentialAfter)}</strong>
+                <div className="price-line">
+                  <span>Homes, each extra cut</span>
+                  <b>{money(p.prebookResidentialAfter)}</b>
                 </div>
-                <div className="price-row">
-                  <span>Business properties · per cut</span>
-                  <strong>{money(p.prebookBusiness)}</strong>
+                <div className="price-line">
+                  <span>Businesses, per cut</span>
+                  <b>{money(p.prebookBusiness)}</b>
                 </div>
-              </article>
-              <article className={`card price-card${!prebook ? " feature" : ""}`}>
-                {!prebook && <span className="badge">Current pricing</span>}
-                <h3>In-season · from opening day</h3>
-                <p className="note">Starting 7:00 AM on opening day.</p>
-                <div className="price-row">
-                  <span>Homes · per cut</span>
-                  <strong>{money(p.regularResidential)}</strong>
+              </div>
+              <div className={`price-col${!prebook ? " now" : ""}`}>
+                {!prebook && <span className="tag">Current prices</span>}
+                <h3>In season</h3>
+                <p className="when">From {openingText}</p>
+                <div className="price-line">
+                  <span>Homes, per cut</span>
+                  <b>{money(p.regularResidential)}</b>
                 </div>
-                <div className="price-row">
-                  <span>Business properties · per cut</span>
-                  <strong>{money(p.regularBusiness)}</strong>
+                <div className="price-line">
+                  <span>Businesses, per cut</span>
+                  <b>{money(p.regularBusiness)}</b>
                 </div>
-                <div className="price-row">
-                  <span>Add-ons · trimming / blowing</span>
-                  <strong>
-                    {money(p.addonTrim)} / {money(p.addonBlow)}
-                  </strong>
-                </div>
-              </article>
+              </div>
             </div>
-            <p className="note" style={{ marginTop: 18 }}>
-              Add-ons are available on every cut, before and after opening day: trimming {money(p.addonTrim)} and blowing {money(p.addonBlow)} per cut. The{" "}
-              {money(p.prebookResidentialFirst)} deal is limited to {p.prebookResidentialFirstCount} cuts per house number.
-            </p>
-            <div style={{ marginTop: 26 }}>
-              <Link className="btn btn-dark" href="/book">
-                Check open dates →
+            <div className="addon-strip">
+              <span>Add to any cut:</span>
+              <span>
+                <b>{money(p.addonTrim)}</b>trimming
+              </span>
+              <span>
+                <b>{money(p.addonBlow)}</b>blowing
+              </span>
+              <Link className="btn btn-dark" href="/book" style={{ marginLeft: "auto" }}>
+                Check open dates
               </Link>
             </div>
           </div>
         </section>
 
-        <section className="section" id="services">
+        <section className="section" id="services" aria-labelledby="svc-title">
           <div className="wrap">
             <div className="section-head">
-              <p className="kicker">Services</p>
-              <h2>What we offer in {a.seasonYear}</h2>
+              <h2 id="svc-title">What we do</h2>
             </div>
-            <div className="grid g3">
-              <article className="card">
-                <h3>Weekly lawn cuts</h3>
-                <p>Reliable weekly mowing all season. Choose your days, and we keep your yard looking cared for.</p>
+            <div className="svc">
+              <article>
                 <span className="badge green">Booking now</span>
+                <h3 style={{ marginTop: 14 }}>Weekly lawn cuts</h3>
+                <p>Mowing on the days you choose, all season long.</p>
               </article>
-              <article className="card">
-                <h3>Trimming & blowing</h3>
-                <p>
-                  Trimming along fences, buildings and obstacles ({money(p.addonTrim)}) and blowing clippings off driveways and walkways ({money(p.addonBlow)}).
-                </p>
+              <article>
                 <span className="badge green">Add to any cut</span>
+                <h3 style={{ marginTop: 14 }}>Trimming and blowing</h3>
+                <p>Clean edges along fences and buildings, and clear driveways and walkways before we leave.</p>
               </article>
-              <article className="card">
-                <h3>Spring cleanup</h3>
-                <p>Yard cleanups through our partner, CGC Landscaping. Online booking is coming soon.</p>
+              <article>
                 <span className="badge grey">Coming soon</span>
+                <h3 style={{ marginTop: 14 }}>Spring cleanup</h3>
+                <p>Yard cleanups with our partner, CGC Landscaping. You'll be able to book these online soon.</p>
               </article>
             </div>
           </div>
         </section>
 
-        <section className="section dark" id="about">
+        <section className="section forest" id="about" aria-labelledby="about-title">
           <div className="wrap split">
             <div>
-              <p className="kicker">About ASRAN</p>
-              <h2>Locally owned. Community first.</h2>
+              <h2 id="about-title">Owned here. Working here.</h2>
               <p className="lead">
-                ASRAN Property Services is an Indigenous-owned business founded by {BUSINESS.owner} to give families in {BUSINESS.serviceArea} dependable yard care
-                and to create local jobs.
+                {BUSINESS.owner} started ASRAN Property Services to give families in {BUSINESS.serviceArea} yard care they can count on, and to create jobs for
+                people at home.
               </p>
-              <ul className="checks">
-                <li>Built in the spirit of wâhkôhtowin, taking care of each other and our community</li>
-                <li>Fully insured with $2 million liability coverage</li>
-                <li>Village-first routes for on-time, affordable service</li>
+              <ul className="values">
+                <li>Guided by wâhkôhtowin: we look after each other and our community</li>
+                <li>Insured with $2 million in liability coverage</li>
+                <li>Routes planned village-first so we show up on time</li>
                 <li>Respect for every home, gate and garden we visit</li>
               </ul>
             </div>
-            <img src="/community.jpg" alt="Freshly cut lawn at sunset in a northern community" width={1672} height={941} />
+            <div className="photo-frame">
+              <img src="/community.jpg" alt="A freshly cut lawn at sunset with spruce and birch trees" width={1672} height={941} />
+            </div>
           </div>
         </section>
 
-        <section className="section" id="faq">
-          <div className="wrap">
-            <div className="section-head">
-              <p className="kicker">Booking terms & FAQ</p>
-              <h2>Good to know before you book</h2>
+        <section className="section" id="faq" aria-labelledby="faq-title">
+          <div className="wrap faq-grid">
+            <div>
+              <h2 id="faq-title">Questions and booking terms</h2>
+              <p className="lead">
+                Still unsure? Email <a href={`mailto:${BUSINESS.email}`}>{BUSINESS.email}</a> with your house number.
+              </p>
             </div>
             <div className="faq">
               {faqs.map((f) => (
@@ -301,31 +303,21 @@ export default async function HomePage() {
           </div>
         </section>
 
-        <section className="section alt" id="contact">
-          <div className="wrap split">
+        <section className="closer" id="contact" aria-labelledby="closer-title">
+          <div className="wrap">
             <div>
-              <p className="kicker">Contact</p>
-              <h2>Questions? We're happy to help.</h2>
-              <p className="lead">
-                Email <a href={`mailto:${BUSINESS.email}`}>{BUSINESS.email}</a>. Include your house number and booking code if you have one.
+              <h2 id="closer-title">{a.homesLeft > 0 ? `${a.homesLeft} spots left for ${a.seasonYear}.` : `The ${a.seasonYear} season is full.`}</h2>
+              <p>
+                Service {serviceDays}. Interac e-transfer only. Questions: {BUSINESS.email}
               </p>
-              <div className="hero-actions">
-                <Link className="btn btn-gold" href="/book">
-                  Pre-book now
-                </Link>
-                <Link className="btn btn-line" href="/book/find">
-                  Check my booking
-                </Link>
-              </div>
             </div>
-            <div className="card">
-              <h3>Booking at a glance</h3>
-              <ul className="checks">
-                <li>{a.homeCap} homes maximum for {a.seasonYear}</li>
-                <li>Payment by Interac e-transfer only</li>
-                <li>Unpaid bookings held {a.holdHours} hours maximum</li>
-                <li>Service days {serviceDays}</li>
-              </ul>
+            <div className="hero-actions">
+              <Link className="btn btn-gold" href="/book">
+                {a.homesLeft > 0 ? "Pre-book my cuts" : "Join the waitlist"}
+              </Link>
+              <Link className="btn btn-ghost" href="/book/find">
+                Check my booking
+              </Link>
             </div>
           </div>
         </section>

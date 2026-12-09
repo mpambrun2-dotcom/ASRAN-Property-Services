@@ -64,28 +64,28 @@ export function BookingStatus({ initial, isNew }: { initial: PublicBooking; isNe
       <div className={`status-hero ${status}`}>
         {status === "pending" && (
           <>
-            <p className="kicker" style={{ color: "var(--warn)" }}>
+            <p className="kicker">
               {isNew ? "Dates on hold" : "Waiting for payment"}
             </p>
             <h1 style={{ fontSize: "2rem" }}>Send your e-transfer to secure your dates</h1>
             <div className="countdown" aria-live="off" suppressHydrationWarning>
               {left}
             </div>
-            <p style={{ margin: "6px 0 0" }}>Time left on your hold · ends {b.holdExpiresAt ? prettyDateTime(b.holdExpiresAt) : ""}</p>
+            <p style={{ margin: "6px 0 0" }}>Time left on your hold. It ends {b.holdExpiresAt ? prettyDateTime(b.holdExpiresAt) : ""}</p>
           </>
         )}
         {status === "confirmed" && (
           <>
-            <p className="kicker" style={{ color: "var(--ok)" }}>
+            <p className="kicker">
               Payment received
             </p>
-            <h1 style={{ fontSize: "2rem" }}>You're booked! ✓</h1>
+            <h1 style={{ fontSize: "2rem" }}>You're booked</h1>
             <p style={{ margin: 0 }}>Your cuts are confirmed. Thank you for supporting a local Indigenous-owned business.</p>
           </>
         )}
         {status === "waitlist" && (
           <>
-            <p className="kicker" style={{ color: "var(--info)" }}>
+            <p className="kicker">
               Waitlist
             </p>
             <h1 style={{ fontSize: "2rem" }}>You're on the waitlist</h1>
@@ -145,7 +145,7 @@ export function BookingStatus({ initial, isNew }: { initial: PublicBooking; isNe
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "baseline" }}>
           <h2 style={{ fontSize: "1.5rem", margin: 0 }}>Booking {b.code}</h2>
           <span className="note">
-            House #{b.houseNumberDisplay} · {b.customerType === "business" ? "Business" : "Home"}
+            {b.customerType === "business" ? "Business" : "Home"}, house #{b.houseNumberDisplay}
           </span>
         </div>
         <table className="cuts" style={{ marginTop: 14 }}>
@@ -162,7 +162,7 @@ export function BookingStatus({ initial, isNew }: { initial: PublicBooking; isNe
                   {prettyDate(c.date, { year: "numeric", weekday: "long", month: "long" })}
                   {c.priceTier === "first" && (
                     <span className="badge" style={{ marginLeft: 8, fontSize: "0.65rem" }}>
-                      pre-book deal
+                      pre-book price
                     </span>
                   )}
                 </td>
@@ -173,7 +173,7 @@ export function BookingStatus({ initial, isNew }: { initial: PublicBooking; isNe
               <td>
                 <b>Total</b>
                 {(b.addons.trim || b.addons.blow) && (
-                  <span className="note"> · includes {[b.addons.trim && "trimming", b.addons.blow && "blowing"].filter(Boolean).join(" & ")}</span>
+                  <span className="note">, includes {[b.addons.trim && "trimming", b.addons.blow && "blowing"].filter(Boolean).join(" & ")}</span>
                 )}
               </td>
               <td>

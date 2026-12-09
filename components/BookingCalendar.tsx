@@ -168,10 +168,10 @@ export function BookingCalendar({
           <i style={{ background: "var(--full-bg)" }} /> Full
         </span>
         <span>
-          <i style={{ background: "var(--forest-800)" }} /> Your picks
+          <i style={{ background: "var(--stripes)", border: "1px solid var(--gold)" }} /> Your picks
         </span>
         <span>
-          <i style={{ background: "#f2f1ec" }} /> No service
+          <i style={{ background: "transparent", border: "1px solid var(--line)" }} /> No service
         </span>
       </div>
       <div className="quick">
