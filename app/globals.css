@@ -519,3 +519,21 @@ table.admin-table tr.clickable:hover td { background: #f6f9f2; }
 .stop-pin.done span { opacity: 0.45; }
 .stop-pin.next span { width: 32px; height: 32px; border-color: #f0d98f; border-width: 3px; }
 .base-pin span { position: absolute; transform: translate(-50%, -50%); background: #07170d; color: #f0d98f; font: 700 11px var(--body); padding: 3px 7px; border-radius: 5px; border: 2px solid #f0d98f; white-space: nowrap; }
+
+/* ---------------- where we work: map + colour buttons ---------------- */
+.area-wrap { display: grid; gap: 18px; }
+@media (max-width: 700px) { .area-wrap .zone-map { height: 420px !important; } }
+.colour-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.colour-btn { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; text-align: left; background: #fff; border: 1.5px solid var(--line); border-radius: var(--r); padding: 12px 14px; cursor: pointer; color: var(--ink); font: inherit; }
+.colour-btn i { grid-row: span 2; width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 2px rgba(0,0,0,.15); }
+.colour-btn b { font-size: 1.05rem; }
+.colour-btn small { color: var(--ink-2); font-size: var(--t-sm); }
+.colour-btn:hover { border-color: var(--forest); }
+.colour-btn.on { border-color: var(--forest); box-shadow: inset 0 -4px 0 var(--gold); }
+.colour-btn:focus-visible, .area-cards button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.area-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.area-cards button { width: 100%; height: 100%; text-align: left; background: #fff; border: 1.5px solid var(--line); border-left-width: 6px; border-radius: var(--r); padding: 12px 14px; cursor: pointer; color: var(--ink); font: inherit; }
+.area-cards button.on { background: var(--straw); }
+.area-cards b { display: block; }
+.area-cards span { display: block; color: var(--ink-2); font-size: var(--t-sm); margin-top: 3px; }
+.area-hint { margin: 0; color: var(--ink-2); }

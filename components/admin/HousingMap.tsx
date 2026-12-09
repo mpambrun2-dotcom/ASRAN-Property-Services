@@ -290,7 +290,7 @@ export function HousingMap({ zones }: { zones: Zone[] }) {
               <input id="h-num" value={draft.houseNumber} onChange={(e) => setDraft({ ...draft, houseNumber: e.target.value })} inputMode="numeric" />
             </div>
             <div className="field">
-              <label htmlFor="h-name">Resident</label>
+              <label htmlFor="h-name">Registered homeowner</label>
               <input id="h-name" value={draft.residentName} onChange={(e) => setDraft({ ...draft, residentName: e.target.value })} />
             </div>
             <div className="field">

@@ -128,7 +128,7 @@ export function BookingWizard({ initial }: { initial: Availability }) {
     const e: Record<string, string> = {};
     if (s === 0) {
       if (!form.houseNumber.trim()) e.houseNumber = "Enter your house number.";
-      if (!form.isHomeowner && !form.homeownerName.trim()) e.homeownerName = "Enter the homeowner's name.";
+      if (!form.isHomeowner && !form.homeownerName.trim()) e.homeownerName = "Enter the name of the registered homeowner.";
       if (!pin) e.pin = "Tap your house on the map.";
       if (!form.zoneId) e.zoneId = "Choose the colour zone for your area.";
       if (!form.name.trim()) e.name = "Enter your name.";
@@ -232,22 +232,22 @@ export function BookingWizard({ initial }: { initial: Availability }) {
               {err("houseNumber")}
             </div>
             <div className="field">
-              <span className="label">Are you the homeowner?</span>
+              <span className="label">Are you the registered homeowner?</span>
               <div className="choice-row">
                 {[true, false].map((v) => (
                   <label key={String(v)} className={`choice${form.isHomeowner === v ? " on" : ""}`}>
                     <input type="radio" name="isHomeowner" checked={form.isHomeowner === v} onChange={() => set("isHomeowner", v)} />
-                    <b>{v ? "Yes, I own this home" : "No"}</b>
-                    <small>{v ? "It's my house" : "I rent, or I'm booking for family"}</small>
+                    <b>{v ? "Yes" : "No"}</b>
+                    <small>{v ? "The home is registered to me with Housing" : "It's registered to someone else, like a family member"}</small>
                   </label>
                 ))}
               </div>
             </div>
             {!form.isHomeowner && (
               <div className={`field${errors.homeownerName ? " error" : ""}`}>
-                <label htmlFor="homeownerName">Homeowner&apos;s name</label>
+                <label htmlFor="homeownerName">Registered homeowner&apos;s name</label>
                 <input id="homeownerName" type="text" value={form.homeownerName} onChange={(e) => set("homeownerName", e.target.value)} />
-                <div className="hint">The person the home belongs to. We'll still contact you about this booking.</div>
+                <div className="hint">The person the home is registered to with Housing. We'll still contact you about this booking.</div>
                 {err("homeownerName")}
               </div>
             )}
@@ -454,7 +454,7 @@ export function BookingWizard({ initial }: { initial: Availability }) {
         )}
         {(form.isHomeowner ? form.name : form.homeownerName) && (
           <div className="line">
-            <span>Homeowner</span>
+            <span>Registered homeowner</span>
             <span>{form.isHomeowner ? form.name : form.homeownerName}</span>
           </div>
         )}

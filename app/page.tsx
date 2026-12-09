@@ -269,8 +269,8 @@ export default async function HomePage() {
             <div className="section-head">
               <h2 id="area-title">Where we work</h2>
               <p className="lead">
-                Every area has its own colour and its own day, so we finish one part of the Nation before moving to the next. We take up to{" "}
-                {a.dailyCapacity} homes a day, so book early to get your spot.
+                We cut one colour area at a time so we finish one part of the Nation before moving to the next. Find your area below. When you
+                book, we&apos;ll email you the evening before we come. We take up to {a.dailyCapacity} homes a day, so book early to get your spot.
               </p>
             </div>
             <ServiceArea zones={a.zones} />

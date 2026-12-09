@@ -43,7 +43,7 @@ export async function GET(request: Request) {
   }
 
   const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const head = ["ID", "House number", "Zone colour", "Zone", "Status", "Resident", "Phone", "Dogs", "Access", "Notes", "Latitude", "Longitude", "Footprint m2", "Source", "Last updated"];
+  const head = ["ID", "House number", "Zone colour", "Zone", "Status", "Registered homeowner", "Phone", "Dogs", "Access", "Notes", "Latitude", "Longitude", "Footprint m2", "Source", "Last updated"];
   const lines = rows.map((h) =>
     [h.id, h.houseNumber, h.zoneColour, h.zone, HOME_STATUS_LABEL[h.status], h.residentName, h.phone, h.dogs ? "Yes" : "", h.access, h.notes, h.lat, h.lng, h.areaM2 || "", h.source === "added" ? "Added by hand" : "Satellite", h.updatedAt ?? ""]
       .map(esc)

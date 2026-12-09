@@ -13,11 +13,13 @@ type Props = {
   height?: number | string;
   editable?: boolean;
   selectedId?: string | null;
+  /** Colour group to highlight (zone.code). Other zones fade and the map zooms to the group. */
+  highlightCode?: string | null;
   onSelect?: (id: string) => void;
   onChange?: (zones: Zone[]) => void;
 };
 
-export function ZoneMap({ zones, height = 460, editable = false, selectedId = null, onSelect, onChange }: Props) {
+export function ZoneMap({ zones, height = 460, editable = false, selectedId = null, highlightCode = null, onSelect, onChange }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Leaflet.Map | null>(null);
   const LRef = useRef<typeof Leaflet | null>(null);
@@ -76,7 +78,18 @@ export function ZoneMap({ zones, height = 460, editable = false, selectedId = nu
   useEffect(() => {
     draw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [zones, selectedId, editable]);
+  }, [zones, selectedId, highlightCode, editable]);
+
+  // Zoom to the picked area, or the picked colour group, or everything.
+  useEffect(() => {
+    const L = LRef.current;
+    const map = mapRef.current;
+    if (!L || !map || editable) return;
+    const pick = selectedId ? zones.filter((z) => z.id === selectedId) : highlightCode ? zones.filter((z) => z.code === highlightCode) : zones;
+    const pts = pick.flatMap((z) => z.points);
+    if (pts.length) map.flyToBounds(L.latLngBounds(pts as Leaflet.LatLngExpression[]), { padding: [24, 24], duration: 0.6, maxZoom: 15 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, highlightCode]);
 
   function draw() {
     const L = LRef.current;
@@ -85,13 +98,20 @@ export function ZoneMap({ zones, height = 460, editable = false, selectedId = nu
     group.clearLayers();
     for (const z of zonesRef.current) {
       const selected = z.id === selectedId;
+      const faded = !editable && highlightCode !== null && z.code !== highlightCode;
       const poly = L.polygon(z.points as Leaflet.LatLngExpression[], {
         color: z.color,
-        weight: selected ? 4 : 2.5,
+        weight: selected ? 4.5 : faded ? 1 : 2.5,
+        opacity: faded ? 0.45 : 1,
         fillColor: z.color,
-        fillOpacity: selected ? 0.42 : 0.28,
+        fillOpacity: selected ? 0.45 : faded ? 0.06 : 0.28,
       });
-      poly.bindTooltip(`<b>${escapeHtml(z.code)}: ${escapeHtml(z.name)}</b><br>${z.day === null ? "By appointment" : `${DAYS[z.day]}s`}`, { sticky: true });
+      poly.bindTooltip(
+        editable
+          ? `<b>${escapeHtml(z.code)}: ${escapeHtml(z.name)}</b><br>${z.day === null ? "By appointment" : `${DAYS[z.day]}s`}`
+          : `<b>${escapeHtml(z.name)}</b>${z.description ? `<br>${escapeHtml(z.description)}` : ""}`,
+        { sticky: true },
+      );
       const short = z.name;
       L.marker(poly.getBounds().getCenter(), {
         interactive: false,

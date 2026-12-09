@@ -487,7 +487,7 @@ function Drawer({ b, settings, onClose, act }: { b: Booking; settings: Settings;
           <dd>
             {b.customerType} · {b.area}
           </dd>
-          <dt>Homeowner</dt>
+          <dt>Registered homeowner</dt>
           <dd>{b.isHomeowner === false ? `${b.homeownerName} (booked by ${b.name})` : b.homeownerName || b.name}</dd>
           <dt>Dogs</dt>
           <dd>{b.dogs ? "Yes, dogs on the property" : "No"}</dd>

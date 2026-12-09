@@ -181,7 +181,7 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
   const houseNumber = normalizeHouseNumber(input.houseNumber);
   if (!houseNumber) throw new BookingError("Please enter your house number.", "houseNumber");
   if (!input.name) throw new BookingError("Please enter your name.", "name");
-  if (!input.isHomeowner && !input.homeownerName) throw new BookingError("Please enter the homeowner's name.", "homeownerName");
+  if (!input.isHomeowner && !input.homeownerName) throw new BookingError("Please enter the name of the registered homeowner.", "homeownerName");
   if (input.lat === null || input.lng === null) throw new BookingError("Please tap your house on the map.", "pin");
   if (input.customerType === "business" && !input.businessName) throw new BookingError("Please enter the business name.", "businessName");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email))
