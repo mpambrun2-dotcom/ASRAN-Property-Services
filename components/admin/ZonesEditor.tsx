@@ -80,7 +80,10 @@ export function ZonesEditor({ initial, onSaved }: { initial: Zone[]; onSaved: ()
                 <i style={{ background: z.color }} />
                 <span>
                   <b>{z.name}</b>
-                  <small>{z.day === null ? "By appointment" : `${DAYS[z.day]}s`}</small>
+                  <small>
+                    {z.day === null ? "By appointment" : `${DAYS[z.day]}s`}
+                    {typeof z.homeEstimate === "number" ? `, about ${z.homeEstimate} homes` : ""}
+                  </small>
                 </span>
               </button>
             </li>
@@ -119,6 +122,16 @@ export function ZonesEditor({ initial, onSaved }: { initial: Zone[]; onSaved: ()
                   </option>
                 ))}
               </select>
+            </div>
+            <div className="field">
+              <label htmlFor="zhomes">Homes in this zone (your estimate)</label>
+              <input
+                id="zhomes"
+                type="number"
+                min={0}
+                value={current.homeEstimate ?? ""}
+                onChange={(e) => patch(current.id, { homeEstimate: e.target.value === "" ? undefined : Number(e.target.value) })}
+              />
             </div>
             <div className="field">
               <label htmlFor="zdesc">Description for customers</label>

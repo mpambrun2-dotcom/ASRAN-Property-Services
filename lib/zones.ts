@@ -12,10 +12,12 @@ export type Zone = {
   day: number | null;
   description: string;
   points: LatLng[];
+  /** Owner-only: approximate number of homes in the zone (from building data and close-up checks). */
+  homeEstimate?: number;
 };
 
 /** Onion Lake hamlet, Highway 17 at Highway 797 / 641 (public gazetteer point). */
-export const MAP_CENTER: LatLng = [53.713, -109.972];
+export const MAP_CENTER: LatLng = [53.693, -109.94];
 export const HAMLET: LatLng = [53.7175, -110.0019];
 
 export const ZONE_COLORS = ["#d4a63a", "#5fa24a", "#2f8f9d", "#4a7fc1", "#9a5aa8", "#c8643c", "#7a8f2e", "#b84f7d"];
@@ -23,19 +25,16 @@ export const ZONE_COLORS = ["#d4a63a", "#5fa24a", "#2f8f9d", "#4a7fc1", "#9a5aa8
 export const DEFAULT_ZONES: Zone[] = [
   {
     id: "village",
-    name: "Village core",
+    name: "Village and hamlet",
     color: "#d4a63a",
     day: 1,
-    description: "The hamlet at Highway 17 and 797, and east along the main road.",
+    description: "The hamlet at Highway 17 and 797, and homes east along the main road.",
+    homeEstimate: 165,
     points: [
-      [53.7225, -110.0105],
-      [53.7225, -109.975],
-      [53.7165, -109.952],
-      [53.716, -109.936],
-      [53.7055, -109.936],
-      [53.7055, -109.962],
-      [53.708, -109.99],
-      [53.708, -110.0105],
+      [53.7225, -110.012],
+      [53.7225, -109.95],
+      [53.706, -109.95],
+      [53.706, -110.012],
     ],
   },
   {
@@ -44,63 +43,98 @@ export const DEFAULT_ZONES: Zone[] = [
     color: "#5fa24a",
     day: 2,
     description: "The housing subdivisions and homes north of the village.",
+    homeEstimate: 187,
     points: [
-      [53.766, -110.0065],
-      [53.766, -109.958],
-      [53.75, -109.932],
-      [53.7225, -109.932],
-      [53.7225, -110.0065],
+      [53.766, -110.005],
+      [53.766, -109.93],
+      [53.7225, -109.93],
+      [53.7225, -110.005],
+    ],
+  },
+  {
+    id: "hwy17",
+    name: "Highway 17 south",
+    color: "#9a5aa8",
+    day: 3,
+    description: "Homes along Highway 17 south of the village, on the Saskatchewan side.",
+    homeEstimate: 37,
+    points: [
+      [53.706, -110.012],
+      [53.706, -109.975],
+      [53.655, -109.975],
+      [53.655, -110.012],
+    ],
+  },
+  {
+    id: "central",
+    name: "Central Highway 797",
+    color: "#2f8f9d",
+    day: 3,
+    description: "Homes along Highway 797 and the roads between the village and the community grounds.",
+    homeEstimate: 113,
+    points: [
+      [53.706, -109.975],
+      [53.706, -109.9],
+      [53.655, -109.9],
+      [53.655, -109.975],
     ],
   },
   {
     id: "east",
-    name: "East to the lake",
-    color: "#2f8f9d",
-    day: 3,
-    description: "Homes east of the village out toward Onion Lake.",
+    name: "Community grounds and east",
+    color: "#c8643c",
+    day: 4,
+    description: "Homes around the community grounds and out to the east.",
+    homeEstimate: 154,
     points: [
-      [53.766, -109.958],
-      [53.766, -109.86],
-      [53.698, -109.86],
-      [53.698, -109.925],
-      [53.7055, -109.936],
-      [53.716, -109.936],
-      [53.7225, -109.932],
-      [53.75, -109.932],
+      [53.725, -109.9],
+      [53.725, -109.84],
+      [53.655, -109.84],
+      [53.655, -109.9],
     ],
   },
   {
-    id: "south",
-    name: "South and Highway 797",
-    color: "#9a5aa8",
-    day: 4,
-    description: "South along Highway 17 and the roads southeast of the village.",
+    id: "southtown",
+    name: "South townsite",
+    color: "#b84f7d",
+    day: 5,
+    description: "The townsite at the south end of the Nation.",
+    homeEstimate: 100,
     points: [
-      [53.708, -110.0065],
-      [53.708, -109.99],
-      [53.7055, -109.962],
-      [53.7055, -109.936],
-      [53.698, -109.925],
-      [53.698, -109.86],
-      [53.66, -109.86],
-      [53.66, -110.0065],
+      [53.655, -109.985],
+      [53.655, -109.925],
+      [53.624, -109.925],
+      [53.624, -109.985],
+    ],
+  },
+  {
+    id: "southeast",
+    name: "Southeast end",
+    color: "#7a8f2e",
+    day: 5,
+    description: "Rural homes in the southeast corner.",
+    homeEstimate: 79,
+    points: [
+      [53.7, -109.84],
+      [53.7, -109.8],
+      [53.62, -109.8],
+      [53.62, -109.925],
+      [53.655, -109.925],
+      [53.655, -109.84],
     ],
   },
   {
     id: "alberta",
     name: "Alberta side",
     color: "#4a7fc1",
-    day: 5,
+    day: 3,
     description: "Homes west of Highway 17, on the Alberta side of the border.",
+    homeEstimate: 43,
     points: [
-      [53.755, -110.085],
-      [53.755, -110.0065],
-      [53.7225, -110.0065],
-      [53.7225, -110.0105],
-      [53.708, -110.0105],
-      [53.708, -110.0065],
-      [53.66, -110.0065],
-      [53.66, -110.085],
+      [53.718, -110.075],
+      [53.718, -110.012],
+      [53.636, -110.012],
+      [53.636, -110.075],
     ],
   },
 ];
@@ -136,6 +170,7 @@ export function sanitizeZones(input: unknown): Zone[] | null {
       color: typeof z.color === "string" && /^#[0-9a-fA-F]{6}$/.test(z.color) ? z.color : ZONE_COLORS[out.length % ZONE_COLORS.length],
       day: typeof z.day === "number" && z.day >= 0 && z.day <= 6 ? z.day : null,
       description: typeof z.description === "string" ? z.description.slice(0, 200) : "",
+      homeEstimate: typeof z.homeEstimate === "number" && z.homeEstimate >= 0 ? Math.round(z.homeEstimate) : undefined,
       points,
     });
   }

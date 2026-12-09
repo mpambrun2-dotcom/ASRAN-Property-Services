@@ -14,7 +14,7 @@ export function ServiceArea({ zones }: { zones: Zone[] }) {
   const [selected, setSelected] = useState<string | null>(null);
   return (
     <div className="area-grid">
-      <ZoneMap zones={zones} height={640} selectedId={selected} onSelect={setSelected} />
+      <ZoneMap zones={zones} height={820} selectedId={selected} onSelect={setSelected} />
       <ul className="zone-list" aria-label="Service zones">
         {zones.map((z) => (
           <li key={z.id}>
