@@ -3,16 +3,30 @@ import { ActionError, applyAction } from "@/lib/actions";
 import { isAutomation } from "@/lib/auth";
 import { getBooking } from "@/lib/store";
 
-/** Confirms a booking after the checker matched an e-transfer (amount + sender email). */
+export const dynamic = "force-dynamic";
+
+type ConfirmInput = { code?: string; amount?: number; senderEmail?: string; messageHasCode?: boolean; reference?: string };
+
+/** Confirms a booking after the checker matched an e-transfer (amount + sender email or booking code). */
 export async function POST(request: Request) {
   if (!isAutomation(request)) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
-  const { code, amount, senderEmail, messageHasCode, reference } = (await request.json().catch(() => ({}))) as {
-    code?: string;
-    amount?: number;
-    senderEmail?: string;
-    messageHasCode?: boolean;
-    reference?: string;
-  };
+  return confirm((await request.json().catch(() => ({}))) as ConfirmInput);
+}
+
+/** Same, as ?key=&code=&amount=&from=&hasCode=1&ref= (for the scheduled checker). */
+export async function GET(request: Request) {
+  if (!isAutomation(request)) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  const q = new URL(request.url).searchParams;
+  return confirm({
+    code: q.get("code") ?? undefined,
+    amount: q.get("amount") ? Number(q.get("amount")) : undefined,
+    senderEmail: q.get("from") ?? undefined,
+    messageHasCode: q.get("hasCode") === "1",
+    reference: q.get("ref") ?? undefined,
+  });
+}
+
+async function confirm({ code, amount, senderEmail, messageHasCode, reference }: ConfirmInput) {
   if (!code) return NextResponse.json({ error: "Missing code." }, { status: 400 });
   const booking = await getBooking(code);
   if (!booking) return NextResponse.json({ error: "Booking not found." }, { status: 404 });

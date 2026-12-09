@@ -45,5 +45,8 @@ export async function isAdmin(): Promise<boolean> {
 export function isAutomation(request: Request): boolean {
   if (automationToken.length < 24) return false;
   const header = request.headers.get("authorization") || "";
-  return safeEqual(header, `Bearer ${automationToken}`);
+  if (header && safeEqual(header, `Bearer ${automationToken}`)) return true;
+  // The scheduled checker reaches the site through Vercel's own fetch tool, which can't send headers.
+  const key = new URL(request.url).searchParams.get("key") || "";
+  return key.length > 0 && safeEqual(key, automationToken);
 }
