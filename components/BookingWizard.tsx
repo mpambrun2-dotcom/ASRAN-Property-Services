@@ -6,11 +6,13 @@ import type { Availability } from "@/lib/bookings";
 import { buildQuote, money, prettyDate } from "@/lib/pricing";
 import type { Settings } from "@/lib/config";
 import type { CustomerType } from "@/lib/types";
+import { zoneLabel } from "@/lib/zones";
 import { BookingCalendar } from "./BookingCalendar";
 
 type Form = {
   customerType: CustomerType;
   houseNumber: string;
+  zoneId: string;
   area: string;
   directions: string;
   name: string;
@@ -22,7 +24,7 @@ type Form = {
 };
 
 const STEPS = ["Your property", "Cut days", "Add-ons and review"];
-const AREAS = ["Onion Lake village", "Rural / acreage", "Business / community property", "Other (we'll confirm)"];
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 export function BookingWizard({ initial }: { initial: Availability }) {
   const router = useRouter();
@@ -31,7 +33,8 @@ export function BookingWizard({ initial }: { initial: Availability }) {
   const [form, setForm] = useState<Form>({
     customerType: "residential",
     houseNumber: "",
-    area: AREAS[0],
+    zoneId: "",
+    area: "",
     directions: "",
     name: "",
     businessName: "",
@@ -89,11 +92,22 @@ export function BookingWizard({ initial }: { initial: Availability }) {
   );
 
   const full = avail.homesLeft <= 0;
+  const zone = avail.zones.find((z) => z.id === form.zoneId) ?? null;
+  const calendarAvail = useMemo(
+    () => ({ ...avail, allowedDays: zone ? (zone.day === null ? avail.operatingDays : [zone.day]) : avail.operatingDays }),
+    [avail, zone],
+  );
+  // If the customer changes zone, drop dates that no longer fit.
+  useEffect(() => {
+    if (!zone || zone.day === null) return;
+    setDates((ds) => ds.filter((d) => new Date(`${d}T12:00:00Z`).getUTCDay() === zone.day));
+  }, [zone]);
 
   function validateStep(s: number): boolean {
     const e: Record<string, string> = {};
     if (s === 0) {
       if (!form.houseNumber.trim()) e.houseNumber = "Enter your house number.";
+      if (!form.zoneId) e.zoneId = "Choose the colour zone for your area.";
       if (!form.name.trim()) e.name = "Enter your name.";
       if (form.customerType === "business" && !form.businessName.trim()) e.businessName = "Enter the business name.";
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) e.email = "Enter a valid email address.";
@@ -131,7 +145,7 @@ export function BookingWizard({ initial }: { initial: Availability }) {
           const fresh = await fetch("/api/availability", { cache: "no-store" });
           if (fresh.ok) setAvail(await fresh.json());
           setStep(1);
-        } else if (data.field && data.field !== "agreed") {
+        } else if (data.field && data.field !== "agreed" && data.field !== "dates") {
           setStep(0);
         }
         return;
@@ -188,21 +202,33 @@ export function BookingWizard({ initial }: { initial: Availability }) {
                 ))}
               </div>
             </div>
-            <div className="row2">
-              <div className={`field${errors.houseNumber ? " error" : ""}`}>
-                <label htmlFor="houseNumber">House number</label>
-                <input id="houseNumber" type="text" autoComplete="off" value={form.houseNumber} onChange={(e) => set("houseNumber", e.target.value)} placeholder="e.g. 214" />
-                <div className="hint">As shown on your home. One booking deal per house number.</div>
-                {err("houseNumber")}
+            <div className={`field${errors.houseNumber ? " error" : ""}`} style={{ maxWidth: 320 }}>
+              <label htmlFor="houseNumber">House number</label>
+              <input id="houseNumber" type="text" autoComplete="off" value={form.houseNumber} onChange={(e) => set("houseNumber", e.target.value)} placeholder="e.g. 214" />
+              <div className="hint">As shown on your home. One booking deal per house number.</div>
+              {err("houseNumber")}
+            </div>
+            <div className={`field${errors.zoneId ? " error" : ""}`}>
+              <span className="label">Your colour zone</span>
+              <div className="hint" style={{ marginTop: 0, marginBottom: 10 }}>
+                Pick the area you live in. Your cuts are booked on that zone's day.{" "}
+                <a href="/#area" target="_blank" rel="noopener">
+                  Not sure? See the zone map
+                </a>
               </div>
-              <div className="field">
-                <label htmlFor="area">Area</label>
-                <select id="area" value={form.area} onChange={(e) => set("area", e.target.value)}>
-                  {AREAS.map((a) => (
-                    <option key={a}>{a}</option>
-                  ))}
-                </select>
+              <div className="zone-pick" role="radiogroup" aria-label="Colour zone">
+                {avail.zones.map((z) => (
+                  <label key={z.id} className={form.zoneId === z.id ? "on" : ""}>
+                    <input type="radio" name="zone" checked={form.zoneId === z.id} onChange={() => set("zoneId", z.id)} />
+                    <i style={{ background: z.color }} aria-hidden="true" />
+                    <span>
+                      <b>{zoneLabel(z)}</b>
+                      <small>{z.day === null ? "By appointment" : `${DAY_NAMES[z.day]}s`}</small>
+                    </span>
+                  </label>
+                ))}
               </div>
+              {err("zoneId")}
             </div>
             {form.customerType === "business" && (
               <div className={`field${errors.businessName ? " error" : ""}`}>
@@ -248,11 +274,16 @@ export function BookingWizard({ initial }: { initial: Availability }) {
         {step === 1 && (
           <div>
             <h2>Choose your cut days</h2>
+            {zone && zone.day !== null && (
+              <div className="callout" style={{ marginBottom: 14 }}>
+                <b>{zoneLabel(zone)}</b> is cut on <b>{DAY_NAMES[zone.day]}s</b>, so only {DAY_NAMES[zone.day]}s are open on your calendar.
+              </div>
+            )}
             <p className="note">
               Tap each day you want a cut, or tap your first day and use <b>Repeat weekly</b>.
               {!avail.openingDay && " Opening day hasn't been announced yet. If it lands after a day you picked, we'll contact you to move that cut."}
             </p>
-            <BookingCalendar availability={avail} selected={dates} onChange={setDates} />
+            <BookingCalendar availability={calendarAvail} selected={dates} onChange={setDates} />
             {err("dates")}
             {submitError && step === 1 && <div className="form-error">{submitError}</div>}
             <div className="actions">
@@ -337,6 +368,15 @@ export function BookingWizard({ initial }: { initial: Availability }) {
           <div className="line">
             <span>House #</span>
             <span>{form.houseNumber}</span>
+          </div>
+        )}
+        {zone && (
+          <div className="line">
+            <span>Zone</span>
+            <span>
+              <i style={{ display: "inline-block", width: 10, height: 10, borderRadius: 2, background: zone.color, marginRight: 6 }} />
+              {zone.code}
+            </span>
           </div>
         )}
         {quote.cuts.length === 0 ? (

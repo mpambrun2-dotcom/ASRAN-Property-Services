@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useState } from "react";
-import { DEFAULT_ZONES, MAP_CENTER, ZONE_COLORS, type Zone } from "@/lib/zones";
+import { DEFAULT_ZONES, MAP_CENTER, ZONE_COLORS, zoneLabel, type Zone } from "@/lib/zones";
 
 const ZoneMap = dynamic(() => import("../ZoneMap").then((m) => m.ZoneMap), {
   ssr: false,
@@ -30,6 +30,7 @@ export function ZonesEditor({ initial, onSaved }: { initial: Zone[]; onSaved: ()
     const d = 0.008;
     const zone: Zone = {
       id,
+      code: `Zone ${zones.length + 1}`,
       name: `New zone ${zones.length + 1}`,
       color: ZONE_COLORS[zones.length % ZONE_COLORS.length],
       day: null,
@@ -79,7 +80,7 @@ export function ZonesEditor({ initial, onSaved }: { initial: Zone[]; onSaved: ()
               <button type="button" className={selected === z.id ? "on" : ""} onClick={() => setSelected(z.id)}>
                 <i style={{ background: z.color }} />
                 <span>
-                  <b>{z.name}</b>
+                  <b>{zoneLabel(z)}</b>
                   <small>
                     {z.day === null ? "By appointment" : `${DAYS[z.day]}s`}
                     {typeof z.homeEstimate === "number" ? `, about ${z.homeEstimate} homes` : ""}
@@ -93,7 +94,11 @@ export function ZonesEditor({ initial, onSaved }: { initial: Zone[]; onSaved: ()
         {current && (
           <div className="zone-form">
             <div className="field">
-              <label htmlFor="zname">Zone name</label>
+              <label htmlFor="zcode">Colour name customers pick (e.g. Red, Yellow 4)</label>
+              <input id="zcode" type="text" value={current.code} onChange={(e) => patch(current.id, { code: e.target.value })} />
+            </div>
+            <div className="field">
+              <label htmlFor="zname">Area name</label>
               <input id="zname" type="text" value={current.name} onChange={(e) => patch(current.id, { name: e.target.value })} />
             </div>
             <div className="field">

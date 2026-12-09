@@ -22,6 +22,8 @@ export type Booking = {
   customerType: CustomerType;
   houseNumber: string; // normalized
   houseNumberDisplay: string;
+  /** Colour zone the customer picked (see lib/zones.ts). */
+  zoneId: string;
   area: string;
   directions: string;
   name: string;
@@ -47,6 +49,7 @@ export type PublicBooking = Pick<
   | "phase"
   | "customerType"
   | "houseNumberDisplay"
+  | "zoneId"
   | "name"
   | "addons"
   | "cuts"

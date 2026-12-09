@@ -7,7 +7,7 @@ import { addDays, formatISO, isBookableDate, parseDate, prettyDate, todayInSask,
 export type CalendarAvailability = Pick<
   Settings,
   "calendarStart" | "calendarEnd" | "operatingDays" | "blackoutDates" | "dailyCapacity" | "maxCutsPerBooking" | "openingDay"
-> & { dayLoad: Record<string, number> };
+> & { dayLoad: Record<string, number>; /** Weekdays this customer's zone is serviced on. */ allowedDays?: number[] };
 
 type DayState = "closed" | "full" | "filling" | "open";
 
@@ -16,6 +16,7 @@ const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export function dayState(date: string, a: CalendarAvailability): DayState {
   const settingsLike = { ...a } as unknown as Settings;
   if (!isBookableDate(date, settingsLike)) return "closed";
+  if (a.allowedDays && !a.allowedDays.includes(weekday(date))) return "closed";
   const load = a.dayLoad[date] ?? 0;
   if (load >= a.dailyCapacity) return "full";
   if (load >= Math.ceil(a.dailyCapacity * 0.7)) return "filling";

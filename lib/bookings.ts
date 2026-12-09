@@ -1,6 +1,8 @@
 import "server-only";
 import type { Settings } from "./config";
-import { buildQuote, currentPhase, isBookableDate, normalizeHouseNumber } from "./pricing";
+import { buildQuote, currentPhase, isBookableDate, normalizeHouseNumber, weekday } from "./pricing";
+
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 import { getSettings, listBookings, saveBooking, getBooking, withLock } from "./store";
 import type { Booking, CustomerType, PublicBooking } from "./types";
 
@@ -89,6 +91,7 @@ export function toPublic(b: Booking, settings: Settings): PublicBooking {
     phase: b.phase,
     customerType: b.customerType,
     houseNumberDisplay: b.houseNumberDisplay,
+    zoneId: b.zoneId,
     name: b.name,
     addons: b.addons,
     cuts: b.cuts,
@@ -111,6 +114,7 @@ function makeCode(existing: Set<string>): string {
 export type CreateInput = {
   customerType: CustomerType;
   houseNumber: string;
+  zoneId: string;
   area: string;
   directions: string;
   name: string;
@@ -138,6 +142,7 @@ export function parseCreateInput(body: Record<string, unknown>): CreateInput {
   return {
     customerType: body.customerType === "business" ? "business" : "residential",
     houseNumber: clean(body.houseNumber, 40),
+    zoneId: clean(body.zoneId, 40),
     area: clean(body.area, 80),
     directions: clean(body.directions, 500),
     name: clean(body.name, 120),
@@ -168,8 +173,12 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
     if (input.dates.length > settings.maxCutsPerBooking)
       throw new BookingError(`Please choose ${settings.maxCutsPerBooking} cut dates or fewer per booking.`, "dates");
 
+    const zone = settings.zones.find((z) => z.id === input.zoneId);
+    if (!zone) throw new BookingError("Please choose the colour zone for your area.", "zoneId");
     for (const d of input.dates) {
       if (!isBookableDate(d, settings, now)) throw new BookingError(`${d} is not an available service day.`, "dates");
+      if (zone.day !== null && weekday(d) !== zone.day)
+        throw new BookingError(`${zone.code} (${zone.name}) is serviced on ${DAY_NAMES[zone.day]}s. Please pick ${DAY_NAMES[zone.day]}s on the calendar.`, "dates");
     }
     const load = dayLoad(bookings);
     const full = input.dates.filter((d) => (load[d] ?? 0) >= settings.dailyCapacity);
@@ -208,7 +217,8 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
       customerType: input.customerType,
       houseNumber,
       houseNumberDisplay: input.houseNumber.replace(/^#\s*/, ""),
-      area: input.area,
+      zoneId: zone.id,
+      area: input.area || `${zone.code}: ${zone.name}`,
       directions: input.directions,
       name: input.name,
       businessName: input.businessName,
