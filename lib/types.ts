@@ -26,6 +26,15 @@ export type Booking = {
   zoneId: string;
   area: string;
   directions: string;
+  /** True if the person booking owns the home. */
+  isHomeowner: boolean;
+  homeownerName: string;
+  /** Housing-map home the customer tapped (null if they placed a pin where no home was mapped). */
+  homeId: string | null;
+  lat: number | null;
+  lng: number | null;
+  dogs: boolean;
+  access: string;
   name: string;
   businessName: string;
   email: string;

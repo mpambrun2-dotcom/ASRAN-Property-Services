@@ -8,6 +8,13 @@ import type { Settings } from "@/lib/config";
 import type { CustomerType } from "@/lib/types";
 import { zoneLabel } from "@/lib/zones";
 import { BookingCalendar } from "./BookingCalendar";
+import dynamic from "next/dynamic";
+import type { Pin } from "./HomePicker";
+
+const HomePicker = dynamic(() => import("./HomePicker").then((m) => m.HomePicker), {
+  ssr: false,
+  loading: () => <div className="home-picker zone-map-loading">Loading map</div>,
+});
 
 type Form = {
   customerType: CustomerType;
@@ -20,6 +27,10 @@ type Form = {
   email: string;
   phone: string;
   notes: string;
+  isHomeowner: boolean;
+  homeownerName: string;
+  dogs: boolean;
+  access: string;
   website: string; // honeypot
 };
 
@@ -41,8 +52,14 @@ export function BookingWizard({ initial }: { initial: Availability }) {
     email: "",
     phone: "",
     notes: "",
+    isHomeowner: true,
+    homeownerName: "",
+    dogs: false,
+    access: "",
     website: "",
   });
+  const [pin, setPin] = useState<Pin | null>(null);
+  const [showZones, setShowZones] = useState(false);
   const [dates, setDates] = useState<string[]>([]);
   const [addons, setAddons] = useState({ trim: false, blow: false });
   const [agreed, setAgreed] = useState(false);
@@ -107,6 +124,8 @@ export function BookingWizard({ initial }: { initial: Availability }) {
     const e: Record<string, string> = {};
     if (s === 0) {
       if (!form.houseNumber.trim()) e.houseNumber = "Enter your house number.";
+      if (!form.isHomeowner && !form.homeownerName.trim()) e.homeownerName = "Enter the homeowner's name.";
+      if (!pin) e.pin = "Tap your house on the map.";
       if (!form.zoneId) e.zoneId = "Choose the colour zone for your area.";
       if (!form.name.trim()) e.name = "Enter your name.";
       if (form.customerType === "business" && !form.businessName.trim()) e.businessName = "Enter the business name.";
@@ -136,7 +155,7 @@ export function BookingWizard({ initial }: { initial: Availability }) {
       const res = await fetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, dates, addons, agreed }),
+        body: JSON.stringify({ ...form, homeId: pin?.homeId ?? null, lat: pin?.lat, lng: pin?.lng, dates, addons, agreed }),
       });
       const data = (await res.json()) as { booking?: { code: string }; error?: string; field?: string };
       if (!res.ok || !data.booking) {
@@ -208,16 +227,51 @@ export function BookingWizard({ initial }: { initial: Availability }) {
               <div className="hint">As shown on your home. One booking deal per house number.</div>
               {err("houseNumber")}
             </div>
+            <div className="field">
+              <span className="label">Are you the homeowner?</span>
+              <div className="choice-row">
+                {[true, false].map((v) => (
+                  <label key={String(v)} className={`choice${form.isHomeowner === v ? " on" : ""}`}>
+                    <input type="radio" name="isHomeowner" checked={form.isHomeowner === v} onChange={() => set("isHomeowner", v)} />
+                    <b>{v ? "Yes, I own this home" : "No"}</b>
+                    <small>{v ? "It's my house" : "I rent, or I'm booking for family"}</small>
+                  </label>
+                ))}
+              </div>
+            </div>
+            {!form.isHomeowner && (
+              <div className={`field${errors.homeownerName ? " error" : ""}`}>
+                <label htmlFor="homeownerName">Homeowner&apos;s name</label>
+                <input id="homeownerName" type="text" value={form.homeownerName} onChange={(e) => set("homeownerName", e.target.value)} />
+                <div className="hint">The person the home belongs to. We'll still contact you about this booking.</div>
+                {err("homeownerName")}
+              </div>
+            )}
+            <div className={`field${errors.pin ? " error" : ""}`}>
+              <span className="label">Tap your house on the map</span>
+              <div className="hint" style={{ marginTop: 0, marginBottom: 10 }}>
+                This shows us exactly where to go. We pick your colour zone from it.
+              </div>
+              <HomePicker
+                zones={avail.zones}
+                value={pin}
+                onChange={(p, z) => {
+                  setPin(p);
+                  if (z) set("zoneId", z.id);
+                }}
+              />
+              {err("pin")}
+            </div>
             <div className={`field${errors.zoneId ? " error" : ""}`}>
               <span className="label">Your colour zone</span>
               <div className="hint" style={{ marginTop: 0, marginBottom: 10 }}>
-                Pick the area you live in. Your cuts are booked on that zone's day.{" "}
+                {pin ? "Picked from your pin. Change it if it's wrong." : "Pick the area you live in, or tap your house above and we'll pick it."}{" "}
                 <a href="/#area" target="_blank" rel="noopener">
                   Not sure? See the zone map
                 </a>
               </div>
               <div className="zone-pick" role="radiogroup" aria-label="Colour zone">
-                {avail.zones.map((z) => (
+                {avail.zones.filter((z) => showZones || !pin || !form.zoneId || z.id === form.zoneId).map((z) => (
                   <label key={z.id} className={form.zoneId === z.id ? "on" : ""}>
                     <input type="radio" name="zone" checked={form.zoneId === z.id} onChange={() => set("zoneId", z.id)} />
                     <i style={{ background: z.color }} aria-hidden="true" />
@@ -228,6 +282,11 @@ export function BookingWizard({ initial }: { initial: Availability }) {
                   </label>
                 ))}
               </div>
+              {pin && form.zoneId && !showZones && (
+                <button type="button" className="btn btn-line btn-sm" style={{ marginTop: 10 }} onClick={() => setShowZones(true)}>
+                  Change zone
+                </button>
+              )}
               {err("zoneId")}
             </div>
             {form.customerType === "business" && (
@@ -237,6 +296,22 @@ export function BookingWizard({ initial }: { initial: Availability }) {
                 {err("businessName")}
               </div>
             )}
+            <div className="field">
+              <span className="label">Dogs on the property?</span>
+              <div className="choice-row">
+                {[false, true].map((v) => (
+                  <label key={String(v)} className={`choice${form.dogs === v ? " on" : ""}`}>
+                    <input type="radio" name="dogs" checked={form.dogs === v} onChange={() => set("dogs", v)} />
+                    <b>{v ? "Yes" : "No"}</b>
+                    <small>{v ? "We'll ask you to keep them in on cut days" : "No dogs in the yard"}</small>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="access">Gate or access (optional)</label>
+              <input id="access" type="text" value={form.access} onChange={(e) => set("access", e.target.value)} placeholder="e.g. side gate, back yard is fenced, call first" />
+            </div>
             <div className="field">
               <label htmlFor="directions">Directions or landmarks (optional)</label>
               <input id="directions" type="text" value={form.directions} onChange={(e) => set("directions", e.target.value)} placeholder="Helpful for rural homes, e.g. 2nd driveway past the school" />
@@ -276,7 +351,8 @@ export function BookingWizard({ initial }: { initial: Availability }) {
             <h2>Choose your cut days</h2>
             {zone && zone.day !== null && (
               <div className="callout" style={{ marginBottom: 14 }}>
-                <b>{zoneLabel(zone)}</b> is cut on <b>{DAY_NAMES[zone.day]}s</b>, so only {DAY_NAMES[zone.day]}s are open on your calendar.
+                <b>{zoneLabel(zone)}</b> is usually cut on <b>{DAY_NAMES[zone.day]}s</b>. Each day you pick books your cut for that week. We sometimes move a cut to
+                another day in the same week to keep our routes full, and <b>we&apos;ll email you by 6 PM the evening before</b> we come.
               </div>
             )}
             <p className="note">
@@ -335,7 +411,9 @@ export function BookingWizard({ initial }: { initial: Availability }) {
                   The {money(p.prebookResidentialFirst)} pre-booking price applies to the first {p.prebookResidentialFirstCount} cuts per house number, booked before 7:00 AM on opening day.
                 </li>
                 <li>If weather delays a cut, we'll move it to the next available day. Paid cuts aren't lost to weather.</li>
-                <li>Please keep gates unlocked and pets secured on cut days.</li>
+                <li>Your cut day may move to another day in the same week. We&apos;ll always email you by 6 PM the evening before we come.</li>
+                <li>Please keep gates unlocked, toys and garbage off the lawn, and pets secured on cut days.</li>
+                <li>We save your home&apos;s location to plan our routes. We don&apos;t share it with anyone without your permission.</li>
               </ul>
             </div>
             <label className="agree">
@@ -368,6 +446,12 @@ export function BookingWizard({ initial }: { initial: Availability }) {
           <div className="line">
             <span>House #</span>
             <span>{form.houseNumber}</span>
+          </div>
+        )}
+        {(form.isHomeowner ? form.name : form.homeownerName) && (
+          <div className="line">
+            <span>Homeowner</span>
+            <span>{form.isHomeowner ? form.name : form.homeownerName}</span>
           </div>
         )}
         {zone && (

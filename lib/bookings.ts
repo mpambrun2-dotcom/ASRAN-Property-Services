@@ -1,6 +1,7 @@
 import "server-only";
 import type { Settings } from "./config";
 import { buildQuote, currentPhase, isBookableDate, normalizeHouseNumber, weekday } from "./pricing";
+import { zoneAt } from "./zones";
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 import { getSettings, listBookings, saveBooking, getBooking, withLock } from "./store";
@@ -117,6 +118,13 @@ export type CreateInput = {
   zoneId: string;
   area: string;
   directions: string;
+  isHomeowner: boolean;
+  homeownerName: string;
+  homeId: string | null;
+  lat: number | null;
+  lng: number | null;
+  dogs: boolean;
+  access: string;
   name: string;
   businessName: string;
   email: string;
@@ -145,6 +153,13 @@ export function parseCreateInput(body: Record<string, unknown>): CreateInput {
     zoneId: clean(body.zoneId, 40),
     area: clean(body.area, 80),
     directions: clean(body.directions, 500),
+    isHomeowner: body.isHomeowner !== false,
+    homeownerName: clean(body.homeownerName, 120),
+    homeId: typeof body.homeId === "string" && /^[HA]\d{1,6}$/.test(body.homeId) ? body.homeId : null,
+    lat: typeof body.lat === "number" && Math.abs(body.lat - 53.7) < 0.5 ? Math.round(body.lat * 1e6) / 1e6 : null,
+    lng: typeof body.lng === "number" && Math.abs(body.lng + 110) < 0.6 ? Math.round(body.lng * 1e6) / 1e6 : null,
+    dogs: body.dogs === true,
+    access: clean(body.access, 300),
     name: clean(body.name, 120),
     businessName: clean(body.businessName, 120),
     email: clean(body.email, 160).toLowerCase(),
@@ -160,6 +175,8 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
   const houseNumber = normalizeHouseNumber(input.houseNumber);
   if (!houseNumber) throw new BookingError("Please enter your house number.", "houseNumber");
   if (!input.name) throw new BookingError("Please enter your name.", "name");
+  if (!input.isHomeowner && !input.homeownerName) throw new BookingError("Please enter the homeowner's name.", "homeownerName");
+  if (input.lat === null || input.lng === null) throw new BookingError("Please tap your house on the map.", "pin");
   if (input.customerType === "business" && !input.businessName) throw new BookingError("Please enter the business name.", "businessName");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email))
     throw new BookingError("Please enter the email address you will send the e-transfer from.", "email");
@@ -173,7 +190,7 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
     if (input.dates.length > settings.maxCutsPerBooking)
       throw new BookingError(`Please choose ${settings.maxCutsPerBooking} cut dates or fewer per booking.`, "dates");
 
-    const zone = settings.zones.find((z) => z.id === input.zoneId);
+    const zone = settings.zones.find((z) => z.id === input.zoneId) ?? (input.lat !== null && input.lng !== null ? zoneAt(settings.zones, [input.lat, input.lng]) : null);
     if (!zone) throw new BookingError("Please choose the colour zone for your area.", "zoneId");
     for (const d of input.dates) {
       if (!isBookableDate(d, settings, now)) throw new BookingError(`${d} is not an available service day.`, "dates");
@@ -220,6 +237,13 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
       zoneId: zone.id,
       area: input.area || `${zone.code}: ${zone.name}`,
       directions: input.directions,
+      isHomeowner: input.isHomeowner,
+      homeownerName: input.isHomeowner ? input.name : input.homeownerName,
+      homeId: input.homeId,
+      lat: input.lat,
+      lng: input.lng,
+      dogs: input.dogs,
+      access: input.access,
       name: input.name,
       businessName: input.businessName,
       email: input.email,

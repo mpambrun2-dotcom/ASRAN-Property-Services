@@ -2,6 +2,7 @@ import "server-only";
 import { WORKERS } from "./config";
 import { updateBooking } from "./bookings";
 import { sendBookingConfirmed } from "./email";
+import { syncHomeFromBooking } from "./homes-server";
 import { getSettings } from "./store";
 import type { Booking, BookedCut } from "./types";
 
@@ -62,6 +63,13 @@ export async function applyAction(code: string, action: AdminAction): Promise<Bo
     }
   });
 
+  if (updated && action.type === "confirm" && updated.paidAt === now) {
+    const homeId = await syncHomeFromBooking(updated).catch(() => updated.homeId);
+    if (homeId && homeId !== updated.homeId) {
+      const linked = await updateBooking(code, (b) => ({ ...b, homeId }));
+      if (linked) Object.assign(updated, linked);
+    }
+  }
   if (updated && notifyConfirmed) await sendBookingConfirmed(updated, await getSettings());
   return updated;
 }

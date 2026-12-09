@@ -484,6 +484,26 @@ function Drawer({ b, settings, onClose, act }: { b: Booking; settings: Settings;
           <dd>
             {b.customerType} · {b.area}
           </dd>
+          <dt>Homeowner</dt>
+          <dd>{b.isHomeowner === false ? `${b.homeownerName} (booked by ${b.name})` : b.homeownerName || b.name}</dd>
+          <dt>Dogs</dt>
+          <dd>{b.dogs ? "Yes, dogs on the property" : "No"}</dd>
+          {b.access && (
+            <>
+              <dt>Access</dt>
+              <dd>{b.access}</dd>
+            </>
+          )}
+          {b.lat != null && b.lng != null && (
+            <>
+              <dt>Location</dt>
+              <dd>
+                <a href={`https://www.google.com/maps/dir/?api=1&destination=${b.lat},${b.lng}`} target="_blank" rel="noreferrer">
+                  Navigate to this home
+                </a>
+              </dd>
+            </>
+          )}
           {b.directions && (
             <>
               <dt>Directions</dt>
