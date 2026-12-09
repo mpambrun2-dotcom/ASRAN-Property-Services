@@ -460,3 +460,27 @@ table.admin-table tr.clickable:hover td { background: #f6f9f2; }
 .zone-pick i { flex: none; width: 18px; height: 18px; border-radius: 4px; margin-top: 2px; }
 .zone-pick b { display: block; font-size: 0.95rem; }
 .zone-pick small { color: var(--moss); font-weight: 700; }
+
+/* ---------------- housing map (owner only) ---------------- */
+.housing { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+@media (max-width: 1000px) { .housing { grid-template-columns: 1fr; } }
+.housing-map { height: min(72vh, 680px); border-radius: 10px; overflow: hidden; background: #1c2a20; }
+.housing-tools { flex-wrap: wrap; gap: 10px; margin-bottom: 12px; align-items: center; }
+.housing-tools .btn.on { background: var(--forest); color: #fff; }
+.housing-search { display: flex; gap: 6px; }
+.housing-search input { width: 150px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+.housing-msg { margin: 0 0 10px; font-weight: 700; color: var(--forest); }
+.housing-side h2 { font-size: var(--t-lg); }
+.housing-side .field { margin-top: 12px; }
+.housing-side textarea { width: 100%; }
+.housing-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
+.housing-stats div { background: var(--straw); border-radius: 10px; padding: 12px; }
+.housing-stats b { display: block; font-family: var(--display); font-size: 1.8rem; color: var(--forest); }
+.housing-stats span { font-size: var(--t-sm); }
+.check { display: inline-flex; gap: 8px; align-items: center; font-weight: 600; margin-top: 12px; cursor: pointer; }
+.housing-tools .check { margin-top: 0; }
+.dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; vertical-align: -1px; margin-right: 4px; }
+.dot-white { background: #fff; box-shadow: 0 0 0 2px #9aa59d; }
+.dot-gold { background: #f0c543; box-shadow: 0 0 0 2px #07170d; }
+.dot-grey { background: #555; }
+.home-pin span { display: block; width: 26px; height: 26px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #e03c3c; border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.5); }

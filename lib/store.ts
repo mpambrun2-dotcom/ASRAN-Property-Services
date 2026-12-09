@@ -3,6 +3,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import { DEFAULT_SETTINGS, type Settings } from "./config";
 import type { Booking } from "./types";
+import { seedHomes, type Home } from "./homes";
 
 /*
  * Storage layer.
@@ -14,6 +15,7 @@ import type { Booking } from "./types";
 const BOOKINGS_KEY = "asran:bookings";
 const SETTINGS_KEY = "asran:settings";
 const LOCK_KEY = "asran:lock";
+const HOMES_KEY = "asran:homes";
 
 const redisUrl = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const redisToken = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -38,7 +40,7 @@ async function redis<T = unknown>(command: (string | number)[]): Promise<T> {
 
 const dataDir = process.env.ASRAN_DATA_DIR || (process.env.VERCEL ? "/tmp/asran-data" : path.join(process.cwd(), ".data"));
 const dataFile = path.join(dataDir, "store.json");
-type FileShape = { bookings: Record<string, Booking>; settings: Partial<Settings> | null };
+type FileShape = { bookings: Record<string, Booking>; settings: Partial<Settings> | null; homes?: Record<string, Home> };
 
 async function readFile(): Promise<FileShape> {
   try {
@@ -140,4 +142,44 @@ function fileLock<T>(fn: () => Promise<T>): Promise<T> {
   const run = fileChain.then(fn, fn);
   fileChain = run.catch(() => undefined);
   return run;
+}
+
+/* ---------------- housing map ---------------- */
+
+/** Homes saved by the owner (edited or added). Untouched satellite homes come from the seed file. */
+async function savedHomes(): Promise<Record<string, Home>> {
+  if (storageMode() === "redis") {
+    const flat = await redis<string[]>(["HGETALL", HOMES_KEY]);
+    const out: Record<string, Home> = {};
+    for (let i = 1; i < flat.length; i += 2) out[flat[i - 1]] = JSON.parse(flat[i]) as Home;
+    return out;
+  }
+  return (await readFile()).homes ?? {};
+}
+
+export async function listHomes(): Promise<Home[]> {
+  const saved = await savedHomes();
+  const merged = seedHomes().map((h) => saved[h.id] ?? h);
+  for (const h of Object.values(saved)) if (h.source === "added") merged.push(h);
+  return merged;
+}
+
+export async function saveHome(home: Home): Promise<void> {
+  if (storageMode() === "redis") {
+    await redis(["HSET", HOMES_KEY, home.id, JSON.stringify(home)]);
+  } else {
+    const data = await readFile();
+    data.homes = { ...(data.homes ?? {}), [home.id]: home };
+    await writeFile(data);
+  }
+}
+
+export async function deleteAddedHome(id: string): Promise<void> {
+  if (storageMode() === "redis") {
+    await redis(["HDEL", HOMES_KEY, id]);
+  } else {
+    const data = await readFile();
+    if (data.homes) delete data.homes[id];
+    await writeFile(data);
+  }
 }
