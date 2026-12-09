@@ -269,7 +269,8 @@ export default async function HomePage() {
             <div className="section-head">
               <h2 id="area-title">Where we work</h2>
               <p className="lead">
-                We cut by zone, so the crew works one part of the Nation each day. Tap a zone to see its service day.
+                Every area has its own colour and its own day, so we finish one part of the Nation before moving to the next. We take up to{" "}
+                {a.dailyCapacity} homes a day, so book early to get your spot.
               </p>
             </div>
             <ServiceArea zones={a.zones} />

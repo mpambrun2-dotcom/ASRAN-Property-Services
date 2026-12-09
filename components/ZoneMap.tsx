@@ -56,7 +56,7 @@ export function ZoneMap({ zones, height = 460, editable = false, selectedId = nu
         .addTo(map);
 
       layerGroup.current = L.layerGroup().addTo(map);
-      const syncZoom = () => box.current?.classList.toggle("zoomed-in", map.getZoom() >= 13);
+      const syncZoom = () => box.current?.classList.toggle("zoomed-in", map.getZoom() >= 12);
       map.on("zoomend", syncZoom);
       mapRef.current = map;
       const all = zonesRef.current.flatMap((z) => z.points);
@@ -92,7 +92,7 @@ export function ZoneMap({ zones, height = 460, editable = false, selectedId = nu
         fillOpacity: selected ? 0.42 : 0.28,
       });
       poly.bindTooltip(`<b>${escapeHtml(z.code)}: ${escapeHtml(z.name)}</b><br>${z.day === null ? "By appointment" : `${DAYS[z.day]}s`}`, { sticky: true });
-      const short = z.code.startsWith("Yellow") ? z.code.replace("Yellow ", "Y") : z.name;
+      const short = z.name;
       L.marker(poly.getBounds().getCenter(), {
         interactive: false,
         icon: L.divIcon({ className: "zone-tag", html: `<span style="border-color:${z.color}">${escapeHtml(short)}</span>`, iconSize: [0, 0] }),

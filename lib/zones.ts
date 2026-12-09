@@ -6,7 +6,7 @@ export type LatLng = [number, number];
 
 export type Zone = {
   id: string;
-  /** Colour code customers pick from, e.g. "Red", "Light blue", "Yellow 4". */
+  /** Colour name customers pick from, e.g. "Red", "Light blue", "Teal". Every zone has its own colour. */
   code: string;
   name: string;
   color: string;
@@ -22,9 +22,10 @@ export type Zone = {
 export const MAP_CENTER: LatLng = [53.70, -109.94];
 export const HAMLET: LatLng = [53.7175, -110.0019];
 
-export const ZONE_COLORS = ["#d43d3d", "#2f7fd8", "#1d3f8f", "#79c3ee", "#3f9a4a", "#e8892b", "#8a54b8", "#e9c62f", "#b84f7d", "#2f8f9d"];
+export const ZONE_COLORS = ["#e03c3c", "#2f7fd8", "#1d3f8f", "#79c3ee", "#3f9a4a", "#e8892b", "#8a54b8", "#f2d02c", "#ec6fb3", "#8b5a2b", "#1fa39a", "#a6d93f", "#8e2343", "#ff7f62", "#6b7d1f", "#b9a3f0", "#f4f4f4"];
 
 // Zones follow the ASRAN 2027 Business Plan, section 9.1 (colour-coded zone booking system),
+// updated Dec 2026 so every zone has its own colour (the Yellow 1-10 road zones became separate colours),
 // with local area names supplied by Ray. Home estimates come from building footprint data,
 // Natural Resources Canada reserve boundaries and close-up satellite checks (Dec 2026).
 export const DEFAULT_ZONES: Zone[] = [
@@ -32,7 +33,7 @@ export const DEFAULT_ZONES: Zone[] = [
     id: "sesame",
     code: "Red",
     name: "Sesame Street area",
-    color: "#d43d3d",
+    color: "#e03c3c",
     day: 5,
     description: "The Sesame Street and Cardinal's store area.",
     homeEstimate: 93,
@@ -136,10 +137,10 @@ export const DEFAULT_ZONES: Zone[] = [
     ],
   },
   {
-    id: "y1",
-    code: "Yellow 1",
+    id: "northmolson",
+    code: "Yellow",
     name: "North Molson Road",
-    color: "#e9c62f",
+    color: "#f2d02c",
     day: 2,
     description: "Homes along North Molson Road, north and south, just west of the subdivisions.",
     homeEstimate: 33,
@@ -154,10 +155,10 @@ export const DEFAULT_ZONES: Zone[] = [
     ],
   },
   {
-    id: "y2",
-    code: "Yellow 2",
+    id: "tulliby",
+    code: "Pink",
     name: "Tulliby Road",
-    color: "#e9c62f",
+    color: "#ec6fb3",
     day: 1,
     description: "Homes along Tulliby Road up to the houses below Garson Lake.",
     homeEstimate: 20,
@@ -169,10 +170,10 @@ export const DEFAULT_ZONES: Zone[] = [
     ],
   },
   {
-    id: "y3",
-    code: "Yellow 3",
+    id: "belly",
+    code: "Brown",
     name: "Belly Road",
-    color: "#e9c62f",
+    color: "#8b5a2b",
     day: 3,
     description: "Homes along Belly Road on the Alberta side.",
     homeEstimate: 34,
@@ -184,10 +185,10 @@ export const DEFAULT_ZONES: Zone[] = [
     ],
   },
   {
-    id: "y4",
-    code: "Yellow 4",
+    id: "meridian",
+    code: "Teal",
     name: "Meridian",
-    color: "#e9c62f",
+    color: "#1fa39a",
     day: 3,
     description: "Homes along Meridian (Highway 17) from the intersection south to the bridge.",
     homeEstimate: 46,
@@ -200,10 +201,10 @@ export const DEFAULT_ZONES: Zone[] = [
     ],
   },
   {
-    id: "y5",
-    code: "Yellow 5",
+    id: "eastcentral",
+    code: "Lime",
     name: "East Central Highway",
-    color: "#e9c62f",
+    color: "#a6d93f",
     day: 3,
     description: "Homes along the East Central Highway.",
     homeEstimate: 41,
@@ -217,10 +218,10 @@ export const DEFAULT_ZONES: Zone[] = [
     ],
   },
   {
-    id: "y6",
-    code: "Yellow 6",
+    id: "chiefarea",
+    code: "Maroon",
     name: "Chief area",
-    color: "#e9c62f",
+    color: "#8e2343",
     day: 4,
     description: "The homes along the way to the lake.",
     homeEstimate: 28,
@@ -232,10 +233,10 @@ export const DEFAULT_ZONES: Zone[] = [
     ],
   },
   {
-    id: "y7",
-    code: "Yellow 7",
+    id: "southcentral",
+    code: "Coral",
     name: "South central roads",
-    color: "#e9c62f",
+    color: "#ff7f62",
     day: 3,
     description: "Homes on the roads between East Central Highway, Meridian and Sesame Street.",
     homeEstimate: 70,
@@ -252,10 +253,10 @@ export const DEFAULT_ZONES: Zone[] = [
     ],
   },
   {
-    id: "y8",
-    code: "Yellow 8",
+    id: "harlandturnoff",
+    code: "Olive",
     name: "Harland turn off",
-    color: "#e9c62f",
+    color: "#6b7d1f",
     day: 5,
     description: "Homes around the Harland turn off.",
     homeEstimate: 57,
@@ -269,10 +270,10 @@ export const DEFAULT_ZONES: Zone[] = [
     ],
   },
   {
-    id: "y9",
-    code: "Yellow 9",
+    id: "harlandroad",
+    code: "Lavender",
     name: "Harland Road",
-    color: "#e9c62f",
+    color: "#b9a3f0",
     day: 5,
     description: "Homes on the north side of Harland Road.",
     homeEstimate: 9,
@@ -284,10 +285,10 @@ export const DEFAULT_ZONES: Zone[] = [
     ],
   },
   {
-    id: "y10",
-    code: "Yellow 10",
+    id: "trackarea",
+    code: "White",
     name: "Track area",
-    color: "#e9c62f",
+    color: "#f4f4f4",
     day: 2,
     description: "Homes around the track and rodeo grounds west of North Molson Road.",
     homeEstimate: 12,
