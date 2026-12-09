@@ -231,6 +231,22 @@ button, input, select, textarea { font: inherit; }
 .site-footer .legal { grid-column: 1 / -1; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 20px; font-size: 0.84rem; color: #8e9c8a; margin: 0; }
 @media (max-width: 760px) { .site-footer .wrap { grid-template-columns: 1fr; } }
 
+/* ---------- Get-the-app prompt ---------- */
+.iap { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 1000; max-width: 440px; margin: 0 auto; background: var(--paper); color: var(--ink); border-radius: var(--r-lg); border-top: 5px solid var(--gold); box-shadow: 0 10px 34px rgba(7, 23, 13, 0.35); padding: 18px 18px 12px; animation: iap-up 0.3s ease-out; }
+@keyframes iap-up { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+.iap-x { position: absolute; top: 6px; right: 8px; border: 0; background: none; font-size: 28px; line-height: 1; color: var(--ink-2); padding: 6px 10px; cursor: pointer; }
+.iap-icon { float: left; width: 48px; height: 48px; border-radius: 11px; margin: 0 12px 6px 0; }
+.iap-title { margin: 2px 32px 4px 0; font-family: var(--display); font-size: 1.25rem; color: var(--forest); }
+.iap-text { margin: 0 0 10px; clear: both; }
+.iap-steps { clear: both; list-style: none; margin: 10px 0 6px; padding: 0; }
+.iap-steps li { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 10px; }
+.iap-steps small { display: block; color: var(--ink-2); font-size: var(--t-sm); }
+.iap-num { flex: 0 0 26px; height: 26px; border-radius: 50%; background: var(--forest); color: #fff; font-weight: 700; font-size: 0.9rem; display: grid; place-items: center; }
+.iap-ico { width: 22px; height: 22px; vertical-align: -5px; color: #007aff; }
+.iap-actions { clear: both; display: flex; gap: 12px; align-items: center; justify-content: flex-end; }
+.iap-link { background: none; border: 0; color: var(--ink-2); font: inherit; font-size: 0.95rem; padding: 10px 6px; cursor: pointer; }
+.iap-arrow { position: absolute; left: 50%; bottom: -9px; width: 18px; height: 18px; background: var(--paper); transform: translateX(-50%) rotate(45deg); }
+
 /* ---------- Shared ---------- */
 .badge { display: inline-block; font-size: 0.8rem; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: var(--gold); color: var(--spruce); white-space: nowrap; }
 .badge.green { background: var(--ok-bg); color: var(--ok); }
