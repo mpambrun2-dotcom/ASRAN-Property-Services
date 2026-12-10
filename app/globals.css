@@ -255,6 +255,12 @@ button, input, select, textarea { font: inherit; }
 .iap-link { background: none; border: 0; color: var(--ink-2); font: inherit; font-size: 0.95rem; padding: 10px 6px; cursor: pointer; }
 .iap-arrow { position: absolute; left: 50%; bottom: -9px; width: 18px; height: 18px; background: var(--paper); transform: translateX(-50%) rotate(45deg); }
 
+.admin-install { position: fixed; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 1000; max-width: 320px; }
+.admin-install .btn { box-shadow: 0 6px 20px rgba(7, 23, 13, 0.35); }
+.admin-install details { background: var(--paper); color: var(--ink); border: 2px solid var(--gold); border-radius: var(--r); padding: 8px 14px; box-shadow: 0 6px 20px rgba(7, 23, 13, 0.3); font-size: 0.92rem; }
+.admin-install summary { cursor: pointer; font-weight: 700; color: var(--forest); }
+.admin-install p { margin: 8px 0 4px; }
+
 /* ---------- Shared ---------- */
 .badge { display: inline-block; font-size: 0.8rem; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: var(--gold); color: var(--spruce); white-space: nowrap; }
 .badge.green { background: var(--ok-bg); color: var(--ok); }

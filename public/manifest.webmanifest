@@ -4,7 +4,7 @@
   "short_name": "ASRAN Owner",
   "description": "Routes, bookings and the housing map for ASRAN Property Services.",
   "start_url": "/admin",
-  "scope": "/",
+  "scope": "/admin",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0f2a1a",
