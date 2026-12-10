@@ -306,7 +306,7 @@ function Overview({ data, onOpen, onConfirm, onSeason }: { data: Data; onOpen: (
   async function openSeason() {
     if (
       !confirm(
-        `Open the regular season?\n\nWeeks after the opening week go on sale at ${money(settings.prices.regularResidential)} a cut, and the booking page shows that cuts are now ${money(settings.prices.regularResidential)}.\n\n${listed.filter((b) => b.status === "confirmed").length} paid customer(s) on the week 2 list get their first week booked and emailed.\n\nThis can't be undone from here.`,
+        `Open the regular season?\n\nWeeks after the opening week go on sale. Pre-booking stays at ${money(settings.prices.prebookResidentialFirst)} until ${settings.homeCap} homes have it, then new homes pay ${money(settings.prices.regularResidential)} a cut.\n\n${listed.filter((b) => b.status === "confirmed").length} paid customer(s) on the week 2 list get their first week booked and emailed.\n\nThis can't be undone from here.`,
       )
     )
       return;
@@ -329,7 +329,8 @@ function Overview({ data, onOpen, onConfirm, onSeason }: { data: Data; onOpen: (
           <>
             <h2>Regular season is open</h2>
             <p className="note" style={{ margin: 0 }}>
-              Opened {settings.regularOpenedAt ? prettyDateTime(settings.regularOpenedAt) : ""}. Customers book weeks at {money(settings.prices.regularResidential)} a cut.
+              Opened {settings.regularOpenedAt ? prettyDateTime(settings.regularOpenedAt) : ""}. Pre-booking: {homes} of {settings.homeCap} homes
+              {homes < settings.homeCap ? ` - new homes still get ${money(settings.prices.prebookResidentialFirst)} cuts until it's full.` : `. New homes pay ${money(settings.prices.regularResidential)} a cut.`}
             </p>
           </>
         ) : (
@@ -908,7 +909,7 @@ function SettingsForm({ settings, onSaved }: { settings: Settings; onSaved: () =
           <div className="hint">Average for one person, trim and blow included. Used to estimate each day&apos;s hours.</div>
         </div>
         <div className="field">
-          <label>Longest planned day (minutes)</label>
+          <label>Long day warning (minutes)</label>
           <input type="number" min={60} step={15} value={s.maxDayMinutes} onChange={num("maxDayMinutes")} />
           <div className="hint">Cutting plus driving. 660 = 11 hours, leaving room under your 12-hour limit.</div>
         </div>

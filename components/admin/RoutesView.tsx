@@ -96,8 +96,8 @@ export function RoutesView({ zones, focus, onChanged }: { zones: Zone[]; focus?:
         </div>
       </div>
       <p className="note">
-        Only paid homes are routed. Each week, the closest homes are grouped into days of up to {data.settings.dailyCapacity} homes or{" "}
-        {fmtHours(data.settings.maxDayMinutes)}. Days stay flexible until you <b>Confirm</b> them. Confirming locks the day and emails those customers. Saturday and
+        Only paid homes are routed. Each week, the closest homes are grouped into days of up to {data.settings.dailyCapacity} homes. Hours are an estimate
+        (cutting plus driving) and don&apos;t limit a day. Days stay flexible until you <b>Confirm</b> them. Confirming locks the day and emails those customers. Saturday and
         Sunday are only used for overflow and rain.
         {data.pending > 0 && ` ${data.pending} unpaid booking(s) this week aren't routed until they pay.`}
       </p>
@@ -140,6 +140,7 @@ export function RoutesView({ zones, focus, onChanged }: { zones: Zone[]; focus?:
                   <span className="badge amber">Planned</span>
                 ) : null}
                 {data.movedFrom[d.date] && <span className="badge blue">Rain: from {prettyDate(data.movedFrom[d.date])}</span>}
+                {d.long && <span className="badge amber">Long day</span>}
                 {d.over && <span className="badge red">Over</span>}
               </span>
             </button>

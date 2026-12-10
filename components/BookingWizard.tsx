@@ -89,7 +89,9 @@ export function BookingWizard({ initial }: { initial: Availability }) {
     if (step === 1) refreshAvail();
   }, [step]);
 
-  const weeksChosen = mode === "prebook" ? [avail.prebook.week] : mode === "regular" && week ? [week] : [];
+  // Pre-booking: opening week, unless it has started (then the customer picks the week for their first cut).
+  const pickWeek = mode === "regular" || (mode === "prebook" && avail.prebook.pickWeek);
+  const weeksChosen = mode === "prebook" && !avail.prebook.pickWeek ? [avail.prebook.week] : pickWeek && week ? [week] : [];
   const quote = useMemo(
     () => buildQuote({ customerType: form.customerType, plan, weeks: weeksChosen, cutCount, addons }, { prices: p }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -112,7 +114,7 @@ export function BookingWizard({ initial }: { initial: Availability }) {
     }
     if (s === 1) {
       if (mode === "list" && !acceptRegular) e.week = `Please confirm you want to book at ${money(p.regularResidential)} a cut.`;
-      if (mode === "regular" && !week) e.week = "Choose your week.";
+      if (pickWeek && !week) e.week = "Choose your week.";
     }
     if (s === 2 && !agreed) e.agreed = "Please read and accept the booking terms.";
     setErrors(e);
@@ -142,7 +144,7 @@ export function BookingWizard({ initial }: { initial: Availability }) {
           lat: pin?.lat,
           lng: pin?.lng,
           plan,
-          week: mode === "regular" ? week : null,
+          week: pickWeek ? week : null,
           cutCount: plan === "prepaid" ? cutCount : 1,
           acceptRegular,
           addons,
@@ -345,14 +347,14 @@ export function BookingWizard({ initial }: { initial: Availability }) {
                 <span className="badge green">
                   {avail.prebook.left} of {avail.prebook.cap} pre-booking spots left
                 </span>
-                <h3>Opening week: {avail.prebook.label}</h3>
+                <h3>{avail.prebook.pickWeek ? "Pre-booking price" : `Opening week: ${avail.prebook.label}`}</h3>
                 <p>
                   <b>
                     {money(quote.basePrice * 2)} for 2 cuts ({money(quote.basePrice)} each)
                   </b>
                 </p>
                 <ul>
-                  <li>Cut 1: the opening week, {avail.prebook.label}.</li>
+                  <li>{avail.prebook.pickWeek ? "Cut 1: the week you pick below." : `Cut 1: the opening week, ${avail.prebook.label}.`}</li>
                   <li>Cut 2: already paid for. You pick its week any time after the opening week. It shows as $0 when you book it.</li>
                 </ul>
               </div>
@@ -407,9 +409,9 @@ export function BookingWizard({ initial }: { initial: Availability }) {
               </>
             )}
 
-            {mode === "regular" && (
+            {pickWeek && (
               <div className={`field${errors.week ? " error" : ""}`}>
-                <span className="label">{plan === "prepaid" ? "Week for your first cut" : "Your week"}</span>
+                <span className="label">{plan === "prepaid" || plan === "prebook" ? "Week for your first cut" : "Your week"}</span>
                 {avail.weeks.length === 0 ? (
                   <p className="note">Loading weeks...</p>
                 ) : (
@@ -560,7 +562,7 @@ export function BookingWizard({ initial }: { initial: Availability }) {
             <span>{money(quote.credits * quote.creditValue)}</span>
           </div>
         )}
-        {mode === "regular" && !week && <p className="empty" style={{ marginTop: 12 }}>No week picked yet.</p>}
+        {pickWeek && !week && <p className="empty" style={{ marginTop: 12 }}>No week picked yet.</p>}
         {quote.addonTotal > 0 && (
           <div className="line">
             <span>Includes add-ons</span>

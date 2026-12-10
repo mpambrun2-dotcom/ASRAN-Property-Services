@@ -43,9 +43,18 @@ export function prebookHomes(bookings: Booking[]): Set<string> {
   return new Set(bookings.filter((b) => ACTIVE.includes(b.status) && b.plan === "prebook").map((b) => b.houseNumber));
 }
 
-/** Pre-booking is open until 100 homes have it, the regular season opens, or week 1 starts. */
+/**
+ * Pre-booking ($40) stays open until 100 homes have it, even after the regular season opens.
+ * Before the opening week starts, the first cut is in the opening week. Once the opening week has started,
+ * the customer picks a week for their first cut (that needs the regular weeks to be open).
+ */
 export function prebookOpen(settings: Settings, bookings: Booking[], today: string) {
-  return !settings.regularOpen && prebookHomes(bookings).size < settings.homeCap && today < firstWeek(settings);
+  return prebookHomes(bookings).size < settings.homeCap && (today < firstWeek(settings) || settings.regularOpen);
+}
+
+/** Pre-booking customers pick the week for their first cut (the opening week has already started). */
+export function prebookPicksWeek(settings: Settings, today: string) {
+  return today >= firstWeek(settings);
 }
 
 /** Weeks customers can book at the regular price (after week 1, not over). */
@@ -85,6 +94,7 @@ export function publicAvailability(settings: Settings, bookings: Booking[], lock
       booked: pre.size,
       left: Math.max(0, settings.homeCap - pre.size),
       open: prebookOpen(settings, bookings, today),
+      pickWeek: prebookPicksWeek(settings, today),
     },
     /** Regular weeks with how many homes each can still take (only once the regular season is open). */
     weeks:
@@ -232,12 +242,22 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
       if (mine.some((b) => b.plan === "prebook")) throw new BookingError(`House #${input.houseNumber.replace(/^#/, "")} is already pre-booked.`, "houseNumber");
       if (!prebookOpen(settings, bookings, today))
         throw new BookingError(`Pre-booking is full. Cuts are now ${money(cutPrice(input.customerType, "one-time", settings))}.`, "prebookFull");
-      weeks = [w1];
+      if (!prebookPicksWeek(settings, today)) weeks = [w1];
+      else {
+        // Opening week has started: the first $40 cut goes in a week the customer picks.
+        const open = regularWeeks(settings, today);
+        if (!input.week || !open.includes(input.week)) throw new BookingError("Please choose a week for your first cut.", "week");
+        if (!weekHasRoom(ctx, input.week, zone.id, input.lat!, input.lng!, tomorrow))
+          throw new BookingError(`The week of ${weekLabel(input.week)} just filled up. Please pick another week.`, "week");
+        weeks = [input.week];
+      }
     } else {
       if (plan === "prepaid" && (cutCount < 2 || cutCount > settings.maxCutsPerBooking))
         throw new BookingError(`Choose between 2 and ${settings.maxCutsPerBooking} prepaid cuts.`, "cutCount");
+      // Until 100 homes have pre-booked, new homes get the $40 pre-booking.
+      if (prebookOpen(settings, bookings, today) && !mine.some((b) => b.plan === "prebook"))
+        throw new BookingError("Pre-booking at $40 is still open, so you get the pre-booking price.", "plan");
       if (!settings.regularOpen) {
-        if (prebookOpen(settings, bookings, today)) throw new BookingError("Pre-booking is still open. Please choose the pre-booking option.", "plan");
         if (!input.acceptRegular) throw new BookingError(`Pre-booking is full. Please confirm you want to book at the regular price.`, "prebookFull");
         queued = true; // routed from week 2 once the regular season opens
       } else {
@@ -297,7 +317,7 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
           at: nowIso,
           event:
             (plan === "prebook"
-              ? `Pre-booking created: week of ${weekLabel(w1, { year: true })} plus 1 prepaid cut.`
+              ? `Pre-booking created: week of ${weekLabel(weeks[0], { year: true })} plus 1 prepaid cut.`
               : queued
                 ? `Booked at the regular price after pre-booking filled: ${quote.cutCount} cut(s), to be scheduled from week 2 when the regular season opens.`
                 : `Booked: week of ${weekLabel(weeks[0], { year: true })}${quote.credits ? ` plus ${quote.credits} prepaid cut(s)` : ""}.`) +

@@ -9,7 +9,7 @@ import type { LatLng, Zone } from "./zones";
  * Customers book a WEEK. Each week:
  *   1. Days the owner has confirmed keep exactly the homes that were confirmed (they're locked and emailed).
  *   2. Every other PAID home booked that week is grouped into clusters of the closest homes. Each cluster
- *      fills one weekday up to the day limits (20 homes or 11 hours of cutting + driving).
+ *      fills one weekday up to 20 homes (hours are shown but don't limit a day).
  *   3. Clusters go onto the open weekdays in order. If the weekdays can't hold everyone (late payments),
  *      the rest go onto Saturday, then Sunday (overflow days). Anything still left is "unplaced".
  *   4. Each day's stops run from the farthest home back toward home base.
@@ -60,9 +60,11 @@ export type DayPlan = {
   driveMinutes: number;
   totalMinutes: number;
   km: number;
-  /** Can't take another home (20 homes, or one more would go over the hours). */
+  /** Has the most homes a day takes (20). */
   full: boolean;
   over: boolean;
+  /** Longer than the "long day" warning in Settings (information only). */
+  long: boolean;
 };
 
 export type WeekPlan = { week: string; days: DayPlan[]; unplaced: Stop[] };
@@ -248,7 +250,8 @@ export function clusterStops(stops: Stop[], settings: Settings, maxClusters: num
   const base = settings.homeBase;
   const remaining = [...stops].sort((a, b) => a.key.localeCompare(b.key));
   const clusters: Stop[][] = [];
-  const fits = (list: Stop[]) => list.length <= settings.dailyCapacity && routeDay(list, base, settings).totalMinutes <= settings.maxDayMinutes;
+  // Days are limited by homes only (20). Hours are shown for planning but don't cap a day.
+  const fits = (list: Stop[]) => list.length <= settings.dailyCapacity;
   while (remaining.length && clusters.length < maxClusters) {
     let seedIdx = 0;
     remaining.forEach((s, i) => {
@@ -295,8 +298,9 @@ function dayPlan(date: string, kind: DayPlan["kind"], stops: Stop[], ctx: PlanCo
     driveMinutes: r.driveMinutes,
     totalMinutes: r.totalMinutes,
     km: r.km,
-    full: r.ordered.length >= settings.dailyCapacity || r.totalMinutes + settings.minutesPerHome > settings.maxDayMinutes,
-    over: r.ordered.length > settings.dailyCapacity || r.totalMinutes > settings.maxDayMinutes,
+    full: r.ordered.length >= settings.dailyCapacity,
+    over: r.ordered.length > settings.dailyCapacity,
+    long: r.totalMinutes > settings.maxDayMinutes,
   };
 }
 
@@ -375,9 +379,7 @@ export function weekSpots(ctx: PlanContext, week: string, today: string) {
   let n = 0;
   for (const d of plan.days) {
     if (d.kind !== "weekday" || d.locked || d.closed) continue;
-    const byCount = settings.dailyCapacity - d.homes;
-    const byTime = Math.floor((settings.maxDayMinutes - d.totalMinutes) / (settings.minutesPerHome + 4));
-    n += Math.max(0, Math.min(byCount, byTime));
+    n += Math.max(0, settings.dailyCapacity - d.homes);
   }
   return n;
 }

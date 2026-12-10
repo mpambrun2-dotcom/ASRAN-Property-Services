@@ -67,7 +67,7 @@ export type Settings = {
   zones: Zone[];
   /** Average minutes per home, trim and blow included (one person). */
   minutesPerHome: number;
-  /** Most minutes of work (cutting + driving) planned into one day. */
+  /** Days longer than this are flagged "long day" on the routes screen. Information only: days are limited by homes. */
   maxDayMinutes: number;
   /** Local time the day before when a day's route locks (America/Regina). */
   lockTime: string;
@@ -84,7 +84,7 @@ export const DEFAULT_SETTINGS: Settings = {
   operatingDays: [1, 2, 3, 4, 5],
   dailyCapacity: 20,
   minutesPerHome: 32,
-  maxDayMinutes: 660,
+  maxDayMinutes: 720,
   lockTime: "06:00",
   homeBase: [53.645, -109.957], // Sesame Street area - set the exact spot in Settings
   homeCap: 100,
