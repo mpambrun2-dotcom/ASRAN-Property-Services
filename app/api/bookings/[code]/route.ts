@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { BookingError, loadAll, publicAvailability, refreshExpired, scheduleCredit, toPublic } from "@/lib/bookings";
 import { sendWeekBooked } from "@/lib/email";
-import { refreshAlerts } from "@/lib/schedule";
+import { fillConfirmedDays, refreshAlerts } from "@/lib/schedule";
 import { getBooking, getSettings } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +30,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
   try {
     const b = await scheduleCredit(code.toUpperCase(), body.week, "customer");
     await sendWeekBooked(b, body.week, "credit");
+    await fillConfirmedDays(b.code).catch((e) => console.error("[fill]", e));
     await refreshAlerts().catch((e) => console.error("[alerts]", e));
     return NextResponse.json({ booking: toPublic(b, await getSettings()) });
   } catch (err) {

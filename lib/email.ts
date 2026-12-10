@@ -1,6 +1,6 @@
 import "server-only";
 import { BUSINESS, type Settings } from "./config";
-import { money, prettyDate, prettyDateTime, weekLabel } from "./pricing";
+import { money, prettyDate, prettyDateTime, todayInSask, weekLabel } from "./pricing";
 import type { Booking } from "./types";
 
 const apiKey = process.env.RESEND_API_KEY;
@@ -121,12 +121,13 @@ function prepList(b: Booking) {
 
 /** Sent when the owner confirms a day's route. */
 export async function sendDayConfirmed(b: Booking, date: string) {
+  const isToday = date === todayInSask();
   const day = prettyDate(date, { weekday: "long", month: "long", year: "numeric" });
   const body = `<p>Hi ${esc(b.name)},</p>
-<p><b>Your lawn cut is booked for ${day}</b> (house #${esc(b.houseNumberDisplay)}).</p>
+<p><b>${isToday ? `We'll be there today, ${day}` : `Your lawn cut is booked for ${day}`}</b> (house #${esc(b.houseNumberDisplay)}).</p>
 <p>To help us get it done quickly:</p>${prepList(b)}
 <p>If rain stops us, we'll move you to the next day and email you. Need to change something? Reply to this email as soon as you can.</p>`;
-  return send(b.email, `Your ASRAN cut day: ${day}`, shell("Your cut day is set", body), ownerEmail);
+  return send(b.email, isToday ? `We're cutting your lawn today (${day})` : `Your ASRAN cut day: ${day}`, shell(isToday ? "We'll be there today" : "Your cut day is set", body), ownerEmail);
 }
 
 /** Sent when a rain day slides the route. */

@@ -2,7 +2,7 @@ import "server-only";
 import { loadAll } from "./bookings";
 import { sendDayConfirmed, sendRainMoved } from "./email";
 import { addDays, prettyDate, todayInSask, weekLabel } from "./pricing";
-import { fmtHours, planWeek, weekStart, type DayLock, type PlanContext } from "./planner";
+import { fmtHours, metres, planWeek, weekStart, zoneCentre, type DayLock, type PlanContext } from "./planner";
 import { sendPush } from "./push";
 import { addAlertIfNew, deleteLock, listAlerts, saveAlert, saveBooking, saveLock, withLock, type Alert } from "./store";
 import type { Booking } from "./types";
@@ -179,4 +179,55 @@ export async function refreshAlerts(now = new Date()) {
     pushed += await sendPush(a.kind === "full" || a.kind === "due" ? `⚠️ ${a.title}` : a.title, a.body);
   }
   return { alerts: wanted.size, pushed };
+}
+
+/**
+ * A confirmed day that isn't full (under 20 homes) keeps filling: when a home is paid for (or a prepaid cut is
+ * booked) in that week, it's added to the closest confirmed day that still has room, today included, and the
+ * customer is emailed their day right away. Returns the dates it was added to.
+ */
+export async function fillConfirmedDays(code: string, now = new Date()) {
+  const added = await withLock(async () => {
+    const { settings, bookings, locks } = await loadAll();
+    const b = bookings.find((x) => x.code === code);
+    if (!b || b.status !== "confirmed") return [] as string[];
+    const today = todayInSask(now);
+    const byCode = new Map(bookings.map((x) => [x.code, x]));
+    const zone = settings.zones.find((z) => z.id === b.zoneId);
+    const home: [number, number] = [b.lat ?? (zone ? zoneCentre(zone)[0] : 53.7), b.lng ?? (zone ? zoneCentre(zone)[1] : -109.95)];
+    const lockedKeys = new Set(Object.values(locks).flatMap((l) => l.keys));
+    const where = (key: string): [number, number] | null => {
+      const o = byCode.get(key.split(":")[0]);
+      return o && o.lat != null && o.lng != null ? [o.lat, o.lng] : null;
+    };
+    const dates: string[] = [];
+    let cuts = b.cuts;
+    for (const c of b.cuts) {
+      const key = `${b.code}:${c.date}`;
+      if (c.serviceDate || c.status === "done" || c.status === "skipped" || lockedKeys.has(key)) continue;
+      const ws = weekStart(c.date);
+      const open = Object.values(locks).filter((l) => !l.rain && l.date >= today && weekStart(l.date) === ws && l.keys.filter((k) => byCode.get(k.split(":")[0])?.status === "confirmed").length < settings.dailyCapacity);
+      if (!open.length) continue;
+      const dist = (l: DayLock) => Math.min(...l.keys.map(where).filter((p): p is [number, number] => !!p).map((p) => metres(p, home)), Infinity);
+      const best = open.sort((x, y) => dist(x) - dist(y) || x.date.localeCompare(y.date))[0];
+      const lock: DayLock = { ...best, keys: [...best.keys, key] };
+      locks[best.date] = lock;
+      await saveLock(lock);
+      cuts = cuts.map((x) => (x.date === c.date ? { ...x, serviceDate: best.date } : x));
+      dates.push(best.date);
+    }
+    if (dates.length) {
+      const updated: Booking = {
+        ...b,
+        cuts,
+        updatedAt: now.toISOString(),
+        history: [...b.history, ...dates.map((d) => ({ at: now.toISOString(), event: `Added to the confirmed route on ${longDay(d)} (day had room). Customer emailed.` }))],
+      };
+      await saveBooking(updated);
+      return dates.map((d) => ({ b: updated, d }));
+    }
+    return [];
+  });
+  for (const a of added as { b: Booking; d: string }[]) await sendDayConfirmed(a.b, a.d);
+  return (added as { b: Booking; d: string }[]).map((a) => a.d);
 }

@@ -3,7 +3,7 @@ import { WORKERS } from "./config";
 import { BookingError, loadAll, placeQueued, scheduleCredit, updateBooking } from "./bookings";
 import { sendBookingConfirmed, sendWeekBooked } from "./email";
 import { syncHomeFromBooking } from "./homes-server";
-import { refreshAlerts } from "./schedule";
+import { fillConfirmedDays, refreshAlerts } from "./schedule";
 import { getSettings, saveBooking, withLock } from "./store";
 import type { Booking, BookedCut } from "./types";
 
@@ -23,6 +23,7 @@ export async function applyAction(code: string, action: AdminAction): Promise<Bo
     try {
       const b = await scheduleCredit(code, action.week, "owner");
       await sendWeekBooked(b, action.week, "credit");
+      await fillConfirmedDays(code);
       await refreshAlerts();
       return b;
     } catch (err) {
@@ -101,6 +102,7 @@ export async function applyAction(code: string, action: AdminAction): Promise<Bo
       result = placed;
     }
   }
+  if (updated && action.type === "confirm") await fillConfirmedDays(code).catch((e) => console.error("[fill]", e));
   if (updated && (action.type === "confirm" || action.type === "cancel" || action.type === "reopen" || action.type === "cutStatus")) await refreshAlerts().catch((e) => console.error("[alerts]", e));
   return result;
 }
