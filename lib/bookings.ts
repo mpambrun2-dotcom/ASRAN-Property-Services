@@ -60,12 +60,11 @@ export function prebookPicksWeek(settings: Settings, today: string) {
 /** Weeks customers can book at the regular price (after week 1, not over). */
 export function regularWeeks(settings: Settings, today: string) {
   const w1 = firstWeek(settings);
-  return seasonWeeks(settings).filter((w) => w > w1 && addDays(w, 4) > today);
+  return seasonWeeks(settings).filter((w) => w > w1 && addDays(w, 4) >= today);
 }
 
 export function publicAvailability(settings: Settings, bookings: Booking[], locks: Record<string, DayLock>, opts: { weeks?: boolean } = {}, now = new Date()) {
   const today = todayInSask(now);
-  const tomorrow = addDays(today, 1);
   const ctx: PlanContext = { settings, bookings, locks };
   const pre = prebookHomes(bookings);
   const homes = activeHomes(bookings);
@@ -99,7 +98,7 @@ export function publicAvailability(settings: Settings, bookings: Booking[], lock
     /** Regular weeks with how many homes each can still take (only once the regular season is open). */
     weeks:
       opts.weeks && settings.regularOpen
-        ? regularWeeks(settings, today).map((w) => ({ week: w, label: weekLabel(w), spots: weekSpots(ctx, w, tomorrow) }))
+        ? regularWeeks(settings, today).map((w) => ({ week: w, label: weekLabel(w), spots: weekSpots(ctx, w, today) }))
         : [],
   };
 }
@@ -225,7 +224,6 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
     const { settings, bookings, locks } = await loadAll();
     const ctx: PlanContext = { settings, bookings, locks };
     const today = todayInSask(now);
-    const tomorrow = addDays(today, 1);
     if (!settings.bookingOpen) throw new BookingError("Online booking is paused right now. Please email us.");
 
     const zone = settings.zones.find((z) => z.id === input.zoneId) ?? zoneAt(settings.zones, [input.lat!, input.lng!]);
@@ -247,7 +245,7 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
         // Opening week has started: the first $40 cut goes in a week the customer picks.
         const open = regularWeeks(settings, today);
         if (!input.week || !open.includes(input.week)) throw new BookingError("Please choose a week for your first cut.", "week");
-        if (!weekHasRoom(ctx, input.week, zone.id, input.lat!, input.lng!, tomorrow))
+        if (!weekHasRoom(ctx, input.week, zone.id, input.lat!, input.lng!, today))
           throw new BookingError(`The week of ${weekLabel(input.week)} just filled up. Please pick another week.`, "week");
         weeks = [input.week];
       }
@@ -265,7 +263,7 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
         if (!input.week || !open.includes(input.week)) throw new BookingError("Please choose a week.", "week");
         if (mine.some((b) => b.cuts.some((c) => weekStart(c.date) === input.week)))
           throw new BookingError(`House #${input.houseNumber.replace(/^#/, "")} is already booked that week. Please pick another week.`, "week");
-        if (!weekHasRoom(ctx, input.week, zone.id, input.lat!, input.lng!, tomorrow))
+        if (!weekHasRoom(ctx, input.week, zone.id, input.lat!, input.lng!, today))
           throw new BookingError(`The week of ${weekLabel(input.week)} just filled up. Please pick another week.`, "week");
         weeks = [input.week];
       }
@@ -345,7 +343,7 @@ export async function scheduleCredit(code: string, week: string, by: "customer" 
     if (sameHouse.some((x) => x.cuts.some((c) => weekStart(c.date) === week))) throw new BookingError("This home already has a cut booked that week.", "week");
     const zone = settings.zones.find((z) => z.id === b.zoneId);
     const centre = zone ? zoneCentre(zone) : ([53.7, -109.95] as [number, number]);
-    if (!weekHasRoom({ settings, bookings, locks }, week, b.zoneId, b.lat ?? centre[0], b.lng ?? centre[1], addDays(today, 1)))
+    if (!weekHasRoom({ settings, bookings, locks }, week, b.zoneId, b.lat ?? centre[0], b.lng ?? centre[1], today))
       throw new BookingError(`The week of ${weekLabel(week)} is full. Please pick another week.`, "week");
     const left = (b.credits ?? 0) - 1;
     const updated: Booking = {
@@ -366,7 +364,7 @@ export function firstOpenWeekFor(b: Booking, ctx: PlanContext, today: string): s
   const centre = zone ? zoneCentre(zone) : ([53.7, -109.95] as [number, number]);
   for (const w of regularWeeks(ctx.settings, today)) {
     if (b.cuts.some((c) => weekStart(c.date) === w)) continue;
-    if (weekHasRoom(ctx, w, b.zoneId, b.lat ?? centre[0], b.lng ?? centre[1], addDays(today, 1))) return w;
+    if (weekHasRoom(ctx, w, b.zoneId, b.lat ?? centre[0], b.lng ?? centre[1], today)) return w;
   }
   return null;
 }
