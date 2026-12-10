@@ -1,10 +1,11 @@
 import "server-only";
 import { loadAll } from "./bookings";
-import { sendOnTheWay } from "./email";
+import { sendOnTheWay, sendReviewRequest } from "./email";
 import { addDays, todayInSask } from "./pricing";
 import { planWeek, weekStart } from "./planner";
 import { confirmDay, refreshAlerts } from "./schedule";
-import { saveLock } from "./store";
+import { saveBooking, saveLock, withLock } from "./store";
+import type { Booking } from "./types";
 
 export function cronAuthorized(request: Request) {
   const auth = request.headers.get("authorization") ?? "";
@@ -25,12 +26,42 @@ async function autoConfirm(date: string, now: Date) {
   return confirmDay(date, now);
 }
 
-/** 6 PM: tomorrow's route is confirmed automatically if the owner hasn't confirmed it, and its customers are emailed. */
+/** After a day's work: ask each customer cut today (not marked "couldn't cut") how we did. Once per cut. */
+async function askForReviews(today: string, now: Date) {
+  const toAsk = await withLock(async () => {
+    const { bookings, locks } = await loadAll();
+    const lock = locks[today];
+    if (!lock || lock.rain) return [] as { b: Booking; date: string }[];
+    const keys = new Set(lock.keys);
+    const out: { b: Booking; date: string }[] = [];
+    for (const b of bookings) {
+      if (b.status !== "confirmed") continue;
+      let changed = false;
+      const cuts = b.cuts.map((c) => {
+        if (!keys.has(`${b.code}:${c.date}`) || c.reviewAskedAt || c.status === "missed" || c.status === "skipped") return c;
+        changed = true;
+        return { ...c, reviewAskedAt: now.toISOString() };
+      });
+      if (!changed) continue;
+      const u = { ...b, cuts, history: [...b.history, { at: now.toISOString(), event: `"How did we do?" email sent for ${today}.` }] };
+      await saveBooking(u);
+      out.push({ b: u, date: today });
+    }
+    return out;
+  });
+  let sent = 0;
+  for (const t of toAsk) if (await sendReviewRequest(t.b, t.date)) sent++;
+  return sent;
+}
+
+/** 6 PM: ask today's customers for a review; confirm tomorrow automatically if the owner hasn't, and email its customers. */
 export async function runEvening(now = new Date()) {
-  const date = addDays(todayInSask(now), 1);
+  const today = todayInSask(now);
+  const reviewsAsked = await askForReviews(today, now).catch((e) => (console.error("[reviews]", e), 0));
+  const date = addDays(today, 1);
   const confirmed = await autoConfirm(date, now).catch((e) => ({ error: String(e) }));
   const alerts = await refreshAlerts(now);
-  return { date, confirmed, alerts };
+  return { date, confirmed, reviewsAsked, alerts };
 }
 
 /** 6 AM: tell today's confirmed customers we're on the way, and check alerts. */

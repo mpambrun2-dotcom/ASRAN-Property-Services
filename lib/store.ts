@@ -274,3 +274,91 @@ export async function addAlertIfNew(a: Alert): Promise<boolean> {
   await saveAlert(a);
   return true;
 }
+
+/* ---------------- website stats (no cookies: visitors counted by a daily anonymous hash) ---------------- */
+
+export type DayStats = { date: string; views: number; visitors: number; installs: number; appOpens: number };
+const statKey = (d: string) => `asran:stats:${d}`;
+const visitorKey = (d: string) => `asran:visitors:${d}`;
+
+export async function recordStat(date: string, field: "views" | "installs" | "appOpens", visitorId: string | null) {
+  if (storageMode() === "redis") {
+    await redis(["HINCRBY", statKey(date), field, 1]);
+    if (visitorId) await redis(["PFADD", visitorKey(date), visitorId]);
+    return;
+  }
+  const data = (await readFile()) as FileShape & { stats?: Record<string, DayStats & { ids?: string[] }> };
+  const stats = data.stats ?? {};
+  const row = stats[date] ?? { date, views: 0, visitors: 0, installs: 0, appOpens: 0, ids: [] };
+  row[field] += 1;
+  if (visitorId && !row.ids!.includes(visitorId)) row.ids!.push(visitorId);
+  row.visitors = row.ids!.length;
+  stats[date] = row;
+  (data as Record<string, unknown>).stats = stats;
+  await writeFile(data);
+}
+
+export async function readStats(dates: string[]): Promise<{ days: DayStats[]; uniqueVisitors: number }> {
+  if (storageMode() === "redis") {
+    const days = await Promise.all(
+      dates.map(async (date) => {
+        const flat = await redis<string[]>(["HGETALL", statKey(date)]);
+        const m: Record<string, number> = {};
+        for (let i = 1; i < flat.length; i += 2) m[flat[i - 1]] = Number(flat[i]);
+        const visitors = await redis<number>(["PFCOUNT", visitorKey(date)]);
+        return { date, views: m.views ?? 0, visitors, installs: m.installs ?? 0, appOpens: m.appOpens ?? 0 };
+      }),
+    );
+    const uniqueVisitors = dates.length ? await redis<number>(["PFCOUNT", ...dates.map(visitorKey)]) : 0;
+    return { days, uniqueVisitors };
+  }
+  const data = (await readFile()) as FileShape & { stats?: Record<string, DayStats & { ids?: string[] }> };
+  const all = new Set<string>();
+  const days = dates.map((date) => {
+    const r = data.stats?.[date];
+    r?.ids?.forEach((i) => all.add(i));
+    return { date, views: r?.views ?? 0, visitors: r?.visitors ?? 0, installs: r?.installs ?? 0, appOpens: r?.appOpens ?? 0 };
+  });
+  return { days, uniqueVisitors: all.size };
+}
+
+/* ---------------- customer reviews ---------------- */
+
+export type Review = {
+  id: string; // `${code}:${serviceDate}`
+  code: string;
+  serviceDate: string;
+  rating: number; // 1-5
+  comment: string;
+  /** Customer said we may post it on the website with their first name. */
+  publicOk: boolean;
+  firstName: string;
+  area: string;
+  createdAt: string;
+  updatedAt: string;
+  /** Owner chose to show it on the homepage. */
+  featured: boolean;
+};
+
+const REVIEWS_KEY = "asran:reviews";
+
+export async function listReviews(): Promise<Review[]> {
+  if (storageMode() === "redis") {
+    const flat = await redis<string[]>(["HGETALL", REVIEWS_KEY]);
+    const out: Review[] = [];
+    for (let i = 1; i < flat.length; i += 2) out.push(JSON.parse(flat[i]) as Review);
+    return out;
+  }
+  const data = (await readFile()) as FileShape & { reviews?: Record<string, Review> };
+  return Object.values(data.reviews ?? {});
+}
+
+export async function saveReview(r: Review): Promise<void> {
+  if (storageMode() === "redis") {
+    await redis(["HSET", REVIEWS_KEY, r.id, JSON.stringify(r)]);
+    return;
+  }
+  const data = (await readFile()) as FileShape & { reviews?: Record<string, Review> };
+  (data as Record<string, unknown>).reviews = { ...(data.reviews ?? {}), [r.id]: r };
+  await writeFile(data);
+}

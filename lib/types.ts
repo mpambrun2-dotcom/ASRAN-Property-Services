@@ -16,6 +16,8 @@ export type BookedCut = {
   status?: "scheduled" | "done" | "missed" | "skipped";
   /** The day we come, set when the owner confirms that day's route (or a rain day slides it). */
   serviceDate?: string;
+  /** When the "How did we do?" email was sent for this cut. */
+  reviewAskedAt?: string;
 };
 
 export type Booking = {

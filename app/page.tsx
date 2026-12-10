@@ -6,6 +6,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { loadAll, publicAvailability } from "@/lib/bookings";
 import { BUSINESS } from "@/lib/config";
 import { money } from "@/lib/pricing";
+import { listReviews } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,11 @@ export const dynamic = "force-dynamic";
 export default async function HomePage() {
   const { settings, bookings, locks } = await loadAll();
   const a = publicAvailability(settings, bookings, locks);
+  // Real customer reviews the owner chose to show (only ones the customer allowed us to post).
+  const reviews = (await listReviews().catch(() => []))
+    .filter((r) => r.featured && r.publicOk)
+    .sort((x, y) => y.updatedAt.localeCompare(x.updatedAt))
+    .slice(0, 6);
   const p = a.prices;
   const prebook = a.phase === "prebook";
   const w1 = a.prebook.label;
@@ -316,6 +322,32 @@ export default async function HomePage() {
             </div>
           </div>
         </section>
+
+        {reviews.length > 0 && (
+          <section className="section" id="reviews" aria-labelledby="reviews-title">
+            <div className="wrap">
+              <div className="section-head">
+                <h2 id="reviews-title">What our customers say</h2>
+                <p className="lead">Real reviews from homes we&apos;ve cut, shared with their permission.</p>
+              </div>
+              <div className="review-grid">
+                {reviews.map((r) => (
+                  <figure className="review-card" key={r.id}>
+                    <div className="rs" role="img" aria-label={`${r.rating} out of 5 stars`}>
+                      {"★".repeat(r.rating)}
+                      <span style={{ color: "#d9d6c8" }}>{"★".repeat(5 - r.rating)}</span>
+                    </div>
+                    {r.comment && <blockquote>&ldquo;{r.comment}&rdquo;</blockquote>}
+                    <figcaption>
+                      {r.firstName}
+                      {r.area ? `, ${r.area}` : ""}
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
 
         <section className="section" id="faq" aria-labelledby="faq-title">
           <div className="wrap faq-grid">

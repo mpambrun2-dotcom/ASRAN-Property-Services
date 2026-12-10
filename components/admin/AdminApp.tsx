@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { WORKERS, type Settings } from "@/lib/config";
 import { addDays, formatISO, money, parseDate, prettyDate, prettyDateTime, todayInSask, weekday, weekLabel } from "@/lib/pricing";
 import type { Alert } from "@/lib/store";
+import { ReviewsView, StatsView } from "./StatsReviews";
 import type { Booking, BookedCut } from "@/lib/types";
 import { ZonesEditor } from "./ZonesEditor";
 import dynamic from "next/dynamic";
@@ -12,8 +13,18 @@ const RoutesView = dynamic(() => import("./RoutesView").then((m) => m.RoutesView
 const HousingMap = dynamic(() => import("./HousingMap").then((m) => m.HousingMap), { ssr: false, loading: () => <p>Loading map...</p> });
 
 type Data = { settings: Settings; bookings: Booking[]; storage: "redis" | "file"; emailReady: boolean };
-type Tab = "overview" | "routes" | "calendar" | "bookings" | "housing" | "zones" | "settings";
-const TAB_LABEL: Record<Tab, string> = { overview: "Overview", routes: "Routes", calendar: "Calendar", bookings: "Bookings", housing: "Housing map", zones: "Zones", settings: "Settings" };
+type Tab = "overview" | "routes" | "calendar" | "bookings" | "reviews" | "stats" | "housing" | "zones" | "settings";
+const TAB_LABEL: Record<Tab, string> = {
+  overview: "Overview",
+  routes: "Routes",
+  calendar: "Calendar",
+  bookings: "Bookings",
+  reviews: "Reviews",
+  stats: "Website stats",
+  housing: "Housing map",
+  zones: "Zones",
+  settings: "Settings",
+};
 
 const STATUS_BADGE: Record<Booking["status"], string> = {
   pending: "amber",
@@ -63,7 +74,8 @@ export function AdminApp() {
     loadAlerts(true);
     const t = setInterval(() => loadAlerts(false), 60_000);
     // Open on the routes tab when a notification was tapped.
-    if (new URLSearchParams(window.location.search).get("tab") === "routes") setTab("routes");
+    const want = new URLSearchParams(window.location.search).get("tab");
+    if (want === "routes" || want === "reviews") setTab(want);
     return () => clearInterval(t);
   }, [loadAlerts]);
 
@@ -124,6 +136,7 @@ export function AdminApp() {
               setFocus(d);
               setTab("routes");
             }}
+            onReviews={() => setTab("reviews")}
             onDismiss={async (id) => {
               await fetch("/api/admin/alerts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
               loadAlerts(false);
@@ -150,6 +163,10 @@ export function AdminApp() {
             <BookingsTable data={data} onOpen={setOpen} />
           ) : tab === "housing" ? (
             <HousingMap zones={data.settings.zones} />
+          ) : tab === "reviews" ? (
+            <ReviewsView />
+          ) : tab === "stats" ? (
+            <StatsView />
           ) : tab === "zones" ? (
             <ZonesEditor initial={data.settings.zones} onSaved={load} />
           ) : (
@@ -164,7 +181,7 @@ export function AdminApp() {
 
 /* ---------------- Alerts ---------------- */
 
-function AlertsBar({ alerts, onReview, onDismiss }: { alerts: Alert[]; onReview: (date: string | null) => void; onDismiss: (id: string) => void }) {
+function AlertsBar({ alerts, onReview, onDismiss, onReviews }: { alerts: Alert[]; onReview: (date: string | null) => void; onDismiss: (id: string) => void; onReviews: () => void }) {
   if (!alerts.length) return null;
   return (
     <div style={{ marginBottom: 18 }}>
@@ -186,6 +203,11 @@ function AlertsBar({ alerts, onReview, onDismiss }: { alerts: Alert[]; onReview:
             {a.kind === "overflow" && (
               <button className="btn btn-gold btn-sm" onClick={() => onReview(a.date)}>
                 View week
+              </button>
+            )}
+            {a.id.startsWith("review:") && (
+              <button className="btn btn-gold btn-sm" onClick={onReviews}>
+                Open reviews
               </button>
             )}
             {a.kind === "info" && (

@@ -1,6 +1,7 @@
 import "server-only";
 import { BUSINESS, type Settings } from "./config";
 import { money, prettyDate, prettyDateTime, todayInSask, weekLabel } from "./pricing";
+import { reviewLink } from "./reviews";
 import type { Booking } from "./types";
 
 const apiKey = process.env.RESEND_API_KEY;
@@ -156,4 +157,16 @@ export async function sendOnTheWay(b: Booking, date: string) {
     b.dogs ? "your dogs are inside" : "pets are inside"
   } and gates are unlocked.</p><p>Thank you for supporting a local, Indigenous-owned business.</p>`;
   return send(b.email, `We're cutting your lawn today`, shell("We're on our way today", body), ownerEmail);
+}
+
+/** Evening of the cut day: "How did we do?" with one-tap stars. */
+export async function sendReviewRequest(b: Booking, date: string) {
+  const star = (n: number) =>
+    `<a href="${reviewLink(siteUrl, b.code, date, n)}" style="display:inline-block;margin:0 3px;padding:8px 10px;border-radius:8px;background:#f4ead0;color:#0f2a1a;text-decoration:none;font-size:18px;font-weight:700">${"&#9733;".repeat(n)}</a>`;
+  const body = `<p>Hi ${esc(b.name)},</p>
+<p>We cut your lawn today (house #${esc(b.houseNumberDisplay)}). <b>How did we do?</b> Tap a rating:</p>
+<p style="text-align:center">${[5, 4, 3, 2, 1].map(star).join("<br>")}</p>
+<p>It takes less than a minute, and you can add a comment. Your feedback helps us get better, and with your OK, we may share it on our website.</p>
+<p>Thank you for supporting a local, Indigenous-owned business.</p>`;
+  return send(b.email, "How did we do today?", shell("How did we do?", body), ownerEmail);
 }

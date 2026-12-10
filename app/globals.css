@@ -602,3 +602,14 @@ table.admin-table tr.clickable:hover td { background: #f6f9f2; }
 .yard-price { float: right; font-weight: 700; font-size: 1.5rem; color: var(--forest); }
 .yard-notes { margin: 22px 0 0; padding-left: 20px; max-width: 70ch; }
 .yard-notes li { margin-bottom: 6px; }
+
+/* ---------- Reviews ---------- */
+.stars { display: flex; gap: 6px; }
+.star { background: none; border: 0; padding: 4px; cursor: pointer; min-width: 48px; min-height: 48px; }
+.star svg { fill: #d9d6c8; }
+.star.on svg { fill: var(--gold); }
+.review-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
+.review-card { margin: 0; background: #fff; border: 1px solid var(--line); border-radius: var(--r-lg); padding: 18px 20px; }
+.review-card .rs { color: var(--gold); letter-spacing: 2px; font-size: 1.1rem; }
+.review-card blockquote { margin: 8px 0 10px; font-size: 1.05rem; }
+.review-card figcaption { color: var(--ink-2); font-size: var(--t-sm); }
