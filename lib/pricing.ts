@@ -126,8 +126,24 @@ export function isBookableDate(date: string, settings: Settings, now = new Date(
   if (settings.openingDay && date < settings.openingDay) return false;
   if (!settings.operatingDays.includes(weekday(date))) return false;
   if (settings.blackoutDates.includes(date)) return false;
-  if (date <= todayInSask(now)) return false;
-  // Each day's route locks at 6 AM the day before.
-  if (now.getTime() >= new Date(`${addDays(date, -1)}T${settings.lockTime ?? "06:00"}:00-06:00`).getTime()) return false;
-  return true;
+  // A date stands for its week. The week stays bookable while any day in it is still open
+  // (each day's route locks at 6 AM the day before); late bookings go on the best remaining day.
+  return weekHasOpenDay(date, settings, now);
+}
+
+/** Is any work day in this date's week (Mon-Sun) still unlocked? */
+export function weekHasOpenDay(date: string, settings: Settings, now = new Date()): boolean {
+  const today = todayInSask(now);
+  const wd = weekday(date);
+  const monday = addDays(date, wd === 0 ? -6 : 1 - wd);
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(monday, i);
+    if (d < settings.calendarStart || d > settings.calendarEnd) continue;
+    if (settings.openingDay && d < settings.openingDay) continue;
+    if (!settings.operatingDays.includes(weekday(d)) || settings.blackoutDates.includes(d)) continue;
+    if (d <= today) continue;
+    if (now.getTime() >= new Date(`${addDays(d, -1)}T${settings.lockTime ?? "06:00"}:00-06:00`).getTime()) continue;
+    return true;
+  }
+  return false;
 }

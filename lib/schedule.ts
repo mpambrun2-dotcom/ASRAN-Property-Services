@@ -12,12 +12,13 @@ import type { Booking } from "./types";
  */
 export async function ensureLocks(settings: Settings, bookings: Booking[], locks: Record<string, DayLock>, now = new Date()) {
   const today = todayInSask(now);
-  const due = [today, addDays(today, 1)].filter(
+  // today and tomorrow, plus any earlier day this past week that never got locked (no traffic that morning)
+  const due = [-6, -5, -4, -3, -2, -1, 0, 1].map((n) => addDays(today, n)).filter(
     (d) => !locks[d] && isLockDue(d, settings, now) && weekDates(weekStart(d), settings).includes(d),
   );
   if (!due.length) return { locks, bookings, lockedNow: [] as string[] };
 
-  const ctx: PlanContext = { settings, bookings, locks };
+  const ctx: PlanContext = { settings, bookings, locks, now };
   const nextLocks = { ...locks };
   const byCode = new Map(bookings.map((b) => [b.code, b]));
   const changed = new Set<string>();

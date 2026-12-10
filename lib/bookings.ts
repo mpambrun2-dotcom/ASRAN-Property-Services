@@ -1,11 +1,11 @@
 import "server-only";
 import type { Settings } from "./config";
-import { buildQuote, currentPhase, isBookableDate, normalizeHouseNumber, weekday } from "./pricing";
+import { buildQuote, currentPhase, isBookableDate, normalizeHouseNumber, weekday, weekHasOpenDay } from "./pricing";
 import { zoneAt } from "./zones";
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 import { getLocks, getSettings, listBookings, saveBooking, getBooking, withLock } from "./store";
-import { datesThatDontFit, isLockDue, zoneSpots, type DayLock } from "./planner";
+import { datesThatDontFit, zoneSpots, type DayLock } from "./planner";
 import { ensureLocks } from "./schedule";
 import type { Booking, CustomerType, PublicBooking } from "./types";
 
@@ -203,9 +203,9 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
       if (zone.day !== null && weekday(d) !== zone.day)
         throw new BookingError(`${zone.code} (${zone.name}) is serviced on ${DAY_NAMES[zone.day]}s. Please pick ${DAY_NAMES[zone.day]}s on the calendar.`, "dates");
     }
-    const locked = input.dates.filter((d) => locks[d] || isLockDue(d, settings, now));
-    if (locked.length) throw new BookingError(`The route for ${locked.join(", ")} is already set. Please pick a later week.`, "dates");
-    const full = datesThatDontFit({ settings, bookings, locks }, zone, input.lat, input.lng, input.dates);
+    const closedWeeks = input.dates.filter((d) => !weekHasOpenDay(d, settings, now));
+    if (closedWeeks.length) throw new BookingError(`Every route for the week of ${closedWeeks.join(", ")} is already set. Please pick a later week.`, "dates");
+    const full = datesThatDontFit({ settings, bookings, locks, now }, zone, input.lat, input.lng, input.dates);
     if (full.length) throw new BookingError(`These weeks just filled up for your area: ${full.join(", ")}. Please pick other weeks.`, "dates");
 
     const taken = new Set(

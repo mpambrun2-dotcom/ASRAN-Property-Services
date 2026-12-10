@@ -38,6 +38,8 @@ export type Stop = {
   paid: boolean;
   /** Moved here from its zone's usual day to balance the week. */
   moved: boolean;
+  /** When the booking was made (late bookings, made after their usual day locked, go on the best open day). */
+  bookedAt: string;
   status: "scheduled" | "done" | "missed" | "skipped";
 };
 
@@ -60,6 +62,7 @@ export type PlanContext = {
   settings: Settings;
   bookings: Booking[];
   locks: Record<string, DayLock>;
+  now?: Date;
 };
 
 /* ---------------- geometry ---------------- */
@@ -230,6 +233,7 @@ export function stopsFromBookings(ctx: PlanContext, filter?: (date: string) => b
         addons: b.addons,
         paid: b.status === "confirmed",
         moved: false,
+        bookedAt: b.createdAt,
         status: c.status ?? "scheduled",
       });
     }
@@ -277,17 +281,41 @@ export function planWeek(ws: string, ctx: PlanContext, extra: Stop[] = []): DayP
       }
     }
   }
-  // Everyone else starts on their usual day (if it's still open), otherwise the nearest open day this week.
+  // A day is closed once it's locked or its lock time (6 AM the day before) has passed.
+  const now = ctx.now ?? new Date();
+  const closed = (d: string) => locked.has(d) || isLockDue(d, settings, now);
+  const zoneById = new Map(settings.zones.map((z) => [z.id, z]));
+  // How far a stop is from a day's route: nearest home already on it, else nearest zone usually cut that day, else home base.
+  const distanceTo = (s: Stop, d: string) => {
+    const p: LatLng = [s.lat, s.lng];
+    const on = days.get(d)!;
+    if (on.length) return Math.min(...on.map((x) => metres(p, [x.lat, x.lng])));
+    const usual = settings.zones.filter((z) => z.day === weekday(d));
+    if (usual.length) return Math.min(...usual.map((z) => metres(p, zoneCentre(z))));
+    return metres(p, base);
+  };
+  // Everyone starts on their usual day. Late bookings (made after that day closed) go on the open day
+  // where they add the least driving: next to homes already on that route.
+  const late: Stop[] = [];
   for (const s of all) {
     if (placed.has(s.key)) continue;
-    let d = s.usualDate;
-    if (!days.has(d) || locked.has(d)) {
-      const open = dates.filter((x) => !locked.has(x));
-      if (!open.length) continue;
-      d = open.reduce((best, x) => (Math.abs(parseDate(x).getTime() - parseDate(s.usualDate).getTime()) < Math.abs(parseDate(best).getTime() - parseDate(s.usualDate).getTime()) ? x : best));
-    }
-    days.get(d)!.push({ ...s, moved: d !== s.usualDate });
+    const d = s.usualDate;
+    const madeBeforeLock = new Date(s.bookedAt).getTime() < lockInstant(d, settings).getTime();
+    if (days.has(d) && !locked.has(d) && (!closed(d) || madeBeforeLock)) days.get(d)!.push({ ...s, moved: false });
+    else late.push(s);
   }
+  for (const s of late) {
+    const open = dates.filter((x) => !closed(x));
+    if (!open.length) continue; // whole week is set: can't be fitted (booking is refused before this)
+    let best = open[0];
+    let bestM = Infinity;
+    for (const x of open) {
+      const m = distanceTo(s, x);
+      if (m < bestM - 1) (bestM = m), (best = x);
+    }
+    days.get(best)!.push({ ...s, moved: best !== s.usualDate });
+  }
+  void zoneById;
 
   const minutes = (list: Stop[]) => routeDay(list, base, settings).totalMinutes;
   const over = (list: Stop[]) => list.length > settings.dailyCapacity || minutes(list) > settings.maxDayMinutes;
@@ -299,11 +327,11 @@ export function planWeek(ws: string, ctx: PlanContext, extra: Stop[] = []): DayP
 
   // Balance: move homes off over-full days onto a nearby lighter day.
   for (let guard = 0; guard < 400; guard++) {
-    const overDay = dates.find((d) => !locked.has(d) && over(days.get(d)!));
+    const overDay = dates.find((d) => !closed(d) && over(days.get(d)!));
     if (!overDay) break;
     const from = days.get(overDay)!;
     const targets = dates
-      .filter((d) => d !== overDay && !locked.has(d))
+      .filter((d) => d !== overDay && !closed(d))
       .sort((a, b) => {
         const ea = a < overDay ? 0 : 1;
         const eb = b < overDay ? 0 : 1;
@@ -376,6 +404,7 @@ export function datesThatDontFit(ctx: PlanContext, zone: Zone, lat: number | nul
       addons: { trim: false, blow: false },
       paid: false,
       moved: false,
+      bookedAt: (ctx.now ?? new Date()).toISOString(),
       status: "scheduled",
     }));
     const after = planWeek(ws, ctx, extra);
@@ -400,7 +429,7 @@ export function zoneSpots(ctx: PlanContext, now = new Date()): Record<string, Re
   let ws = weekStart(settings.calendarStart);
   const end = settings.calendarEnd;
   while (ws <= end) {
-    const plan = planWeek(ws, ctx);
+    const plan = planWeek(ws, { ...ctx, now });
     const spare = new Map(
       plan.map((p) => {
         const byCount = settings.dailyCapacity - p.homes;
@@ -414,8 +443,14 @@ export function zoneSpots(ctx: PlanContext, now = new Date()): Record<string, Re
       if (!d) continue;
       let n = spare.get(d.date) ?? 0;
       const near = neighbours.get(z.id) ?? new Set();
+      const ownClosed = d.locked || isLockDue(d.date, settings, now);
       for (const p of plan) {
         if (p.date === d.date) continue;
+        if (ownClosed) {
+          // their usual day is set: a late booking can go on any open day this week
+          n += spare.get(p.date) ?? 0;
+          continue;
+        }
         const zonesThere = new Set([...p.stops.map((s) => s.zoneId), ...settings.zones.filter((x) => x.day === weekday(p.date)).map((x) => x.id)]);
         if ([...near].some((id) => zonesThere.has(id))) n += spare.get(p.date) ?? 0;
       }
