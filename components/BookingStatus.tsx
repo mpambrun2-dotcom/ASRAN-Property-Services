@@ -177,6 +177,7 @@ export function BookingStatus({ initial, isNew }: { initial: PublicBooking; isNe
             {b.customerType === "business" ? "Business" : "Home"}, house #{b.houseNumberDisplay}
             {b.prebooked && <span className="badge green" style={{ marginLeft: 8 }}>Pre-booked</span>}
             {b.loyalty && <span className="badge blue" style={{ marginLeft: 8 }}>Loyalty</span>}
+            {b.customerType === "residential" && <span className="badge" style={{ marginLeft: 8 }}>{b.yard === "large" ? "Large yard" : "Standard yard"}</span>}
           </span>
         </div>
         <table className="cuts" style={{ marginTop: 14 }}>

@@ -3,7 +3,7 @@
 import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type * as Leaflet from "leaflet";
-import { HOME_STATUS_LABEL, nearestHome, navigateUrl, type Home, type HomeStatus } from "@/lib/homes";
+import { HOME_STATUS_LABEL, nearestHome, navigateUrl, yardEstimate, type Home, type HomeStatus } from "@/lib/homes";
 import { MAP_CENTER, zoneAt, type Zone } from "@/lib/zones";
 
 const STYLE: Record<HomeStatus, { color: string; fill: string; r: number }> = {
@@ -12,7 +12,7 @@ const STYLE: Record<HomeStatus, { color: string; fill: string; r: number }> = {
   "not-a-home": { color: "#777", fill: "#555", r: 3 },
 };
 
-type Draft = Pick<Home, "houseNumber" | "residentName" | "phone" | "dogs" | "access" | "notes" | "status" | "lat" | "lng">;
+type Draft = Pick<Home, "houseNumber" | "residentName" | "phone" | "dogs" | "access" | "notes" | "status" | "lat" | "lng" | "yard">;
 const toDraft = (h: Home): Draft => ({
   houseNumber: h.houseNumber,
   residentName: h.residentName,
@@ -23,6 +23,7 @@ const toDraft = (h: Home): Draft => ({
   status: h.status,
   lat: h.lat,
   lng: h.lng,
+  yard: h.yard,
 });
 
 export function HousingMap({ zones }: { zones: Zone[] }) {
@@ -296,6 +297,15 @@ export function HousingMap({ zones }: { zones: Zone[] }) {
             <div className="field">
               <label htmlFor="h-phone">Phone</label>
               <input id="h-phone" value={draft.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} inputMode="tel" />
+            </div>
+            <div className="field">
+              <label htmlFor="h-yard">Yard size</label>
+              <select id="h-yard" value={draft.yard ?? ""} onChange={(e) => setDraft({ ...draft, yard: (e.target.value || undefined) as Draft["yard"] })}>
+                <option value="">Estimated: {homes ? (yardEstimate(homes, [current.lat, current.lng], current.id) === "large" ? "Large" : "Standard") : "..."}</option>
+                <option value="standard">Standard</option>
+                <option value="large">Large (+$10 a cut at the regular price, 1.5 spots on a day)</option>
+              </select>
+              <div className="hint">Estimated from how much room the home has compared with the subdivision lots. Set it once you&apos;ve seen the yard. Paid cuts keep their price.</div>
             </div>
             <label className="check">
               <input type="checkbox" checked={draft.dogs} onChange={(e) => setDraft({ ...draft, dogs: e.target.checked })} /> Dogs on the property

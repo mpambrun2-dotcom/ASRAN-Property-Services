@@ -120,7 +120,7 @@ export function RoutesView({ zones, focus, onChanged }: { zones: Zone[]; focus?:
                 {d.kind === "overflow" && " (overflow)"}
               </b>
               <span className="wd-homes">
-                {d.homes} / {data.settings.dailyCapacity} homes
+                {d.homes} homes · {d.spots} / {data.settings.dailyCapacity} spots
               </span>
               <span className="hours-bar" aria-hidden="true">
                 <i style={{ width: `${pct}%` }} className={d.totalMinutes > TARGET_MINUTES ? "long" : ""} />
@@ -158,7 +158,7 @@ export function RoutesView({ zones, focus, onChanged }: { zones: Zone[]; focus?:
               <div>
                 <h3 style={{ margin: 0 }}>{prettyDate(current.date, { year: "numeric" })}</h3>
                 <p className="note" style={{ margin: "4px 0 0" }}>
-                  {current.homes} homes · cutting {fmtHours(current.cutMinutes)} · driving about {fmtHours(current.driveMinutes)} ({current.km} km) ·{" "}
+                  {current.homes} homes ({current.spots} of {data.settings.dailyCapacity} spots) · cutting {fmtHours(current.cutMinutes)} · driving about {fmtHours(current.driveMinutes)} ({current.km} km) ·{" "}
                   <b>{fmtHours(current.totalMinutes)} total</b>
                   {current.locked ? " · confirmed, customers emailed" : " · not confirmed yet, may still change"}
                 </p>
@@ -204,6 +204,7 @@ export function RoutesView({ zones, focus, onChanged }: { zones: Zone[]; focus?:
                         </div>
                         <div className="stop-tags">
                           {s.moved && <span className="badge blue">Booked for week of {prettyDate(s.usualDate)}</span>}
+                          {s.large && <span className="badge blue">Large yard</span>}
                           {s.dogs && <span className="badge amber">Dogs</span>}
                           {s.addons.trim && <span className="badge grey">Trim</span>}
                           {s.addons.blow && <span className="badge grey">Blow</span>}

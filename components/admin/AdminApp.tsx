@@ -741,6 +741,14 @@ function Drawer({ b, settings, onClose, act }: { b: Booking; settings: Settings;
           )}
           <dt>Add-ons</dt>
           <dd>{[b.addons.trim && "Trimming", b.addons.blow && "Blowing"].filter(Boolean).join(", ") || "None"}</dd>
+          <dt>Yard</dt>
+          <dd>
+            <select value={b.yard ?? "standard"} onChange={(e) => act(b.code, { type: "yard", yard: e.target.value })}>
+              <option value="standard">Standard</option>
+              <option value="large">Large (1.5 spots)</option>
+            </select>
+            <div className="note">Changing it keeps what they paid; it counts for routes now and prices their future bookings.</div>
+          </dd>
           <dt>Total</dt>
           <dd>
             {money(b.total)} ({b.plan === "prebook" ? "pre-booking: 2 cuts" : b.plan === "prepaid" ? "prepaid cuts (loyalty)" : "one-time cut"})
@@ -967,6 +975,10 @@ function SettingsForm({ settings, onSaved }: { settings: Settings; onSaved: () =
         <div className="field">
           <label>Add-on · blowing ($)</label>
           <input type="number" min={0} value={s.prices.addonBlow} onChange={price("addonBlow")} />
+        </div>
+        <div className="field">
+          <label>Large yard · extra per cut, regular season homes ($)</label>
+          <input type="number" min={0} value={s.prices.largeYardExtra} onChange={price("largeYardExtra")} />
         </div>
       </div>
       <label className="agree" style={{ marginTop: 0 }}>

@@ -5,8 +5,10 @@ import { useEffect, useRef, useState } from "react";
 import type * as Leaflet from "leaflet";
 import { MAP_CENTER, zoneAt, type Zone } from "@/lib/zones";
 
-export type Pin = { homeId: string | null; lat: number; lng: number };
-type HomePoint = [string, number, number];
+export type Pin = { homeId: string | null; lat: number; lng: number; yard: "standard" | "large" };
+/** [id, lat, lng, yard: "s" standard | "l" large] */
+type HomePoint = [string, number, number, string?];
+const STANDARD_SPACING_M = 90; // same rule as lib/homes.ts
 
 const SNAP_METRES = 60;
 
@@ -35,7 +37,9 @@ export function HomePicker({ zones, value, onChange }: { zones: Zone[]; value: P
   function place(lat: number, lng: number) {
     const near = nearest(homesRef.current, lat, lng);
     const snapped = near && near.m <= SNAP_METRES;
-    const pin: Pin = snapped ? { homeId: near!.h[0], lat: near!.h[1], lng: near!.h[2] } : { homeId: null, lat, lng };
+    const pin: Pin = snapped
+      ? { homeId: near!.h[0], lat: near!.h[1], lng: near!.h[2], yard: near!.h[3] === "l" ? "large" : "standard" }
+      : { homeId: null, lat, lng, yard: near && near.m <= STANDARD_SPACING_M ? "standard" : "large" };
     const zone = zoneAt(zones, [pin.lat, pin.lng]);
     setMsg(
       snapped

@@ -60,6 +60,8 @@ export type Settings = {
     regularBusiness: number;
     addonTrim: number;
     addonBlow: number;
+    /** Extra per cut for a large yard at the regular price (homes). Pre-booking stays the same for every yard. */
+    largeYardExtra: number;
   };
   /** Dates closed for booking (holidays, ceremonies, equipment days). */
   blackoutDates: string[];
@@ -103,6 +105,7 @@ export const DEFAULT_SETTINGS: Settings = {
     regularBusiness: 60,
     addonTrim: 5,
     addonBlow: 5,
+    largeYardExtra: 10,
   },
   blackoutDates: [],
   zones: DEFAULT_ZONES,

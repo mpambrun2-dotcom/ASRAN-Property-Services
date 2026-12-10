@@ -41,6 +41,9 @@ export type Stop = {
   paid: boolean;
   /** Not in its booked week any more (slid here by a rain day). */
   moved: boolean;
+  /** Spots this home takes on a day: 1 for a standard yard, 1.5 for a large yard. */
+  weight: number;
+  large: boolean;
   status: "scheduled" | "done" | "missed" | "skipped";
 };
 
@@ -56,11 +59,13 @@ export type DayPlan = {
   rain: boolean;
   stops: Stop[];
   homes: number;
+  /** Spots used out of the day's 20 (a large yard is 1.5). */
+  spots: number;
   cutMinutes: number;
   driveMinutes: number;
   totalMinutes: number;
   km: number;
-  /** Has the most homes a day takes (20). */
+  /** No room for another home (its spots are used up). */
   full: boolean;
   over: boolean;
   /** Longer than the "long day" warning in Settings (information only). */
@@ -205,6 +210,11 @@ export function routeDay(stops: Stop[], base: LatLng, settings: Settings) {
 
 /* ---------------- stops ---------------- */
 
+export const LARGE_YARD_SPOTS = 1.5;
+const largeYard = (b: Booking) => b.yard === "large";
+/** Spots a list of homes takes on a day. */
+export const spotsOf = (list: Stop[]) => list.reduce((n, s) => n + (s.weight ?? 1), 0);
+
 export function stopsFromBookings(ctx: PlanContext, includePending = false): Stop[] {
   const zones = new Map(ctx.settings.zones.map((z) => [z.id, z]));
   const out: Stop[] = [];
@@ -233,6 +243,8 @@ export function stopsFromBookings(ctx: PlanContext, includePending = false): Sto
         addons: b.addons,
         paid: b.status === "confirmed",
         moved: false,
+        weight: largeYard(b) ? LARGE_YARD_SPOTS : 1,
+        large: largeYard(b),
         status: c.status ?? "scheduled",
       });
     }
@@ -250,8 +262,8 @@ export function clusterStops(stops: Stop[], settings: Settings, maxClusters: num
   const base = settings.homeBase;
   const remaining = [...stops].sort((a, b) => a.key.localeCompare(b.key));
   const clusters: Stop[][] = [];
-  // Days are limited by homes only (20). Hours are shown for planning but don't cap a day.
-  const fits = (list: Stop[]) => list.length <= settings.dailyCapacity;
+  // Days are limited by spots (20; a large yard takes 1.5). Hours are shown for planning but don't cap a day.
+  const fits = (list: Stop[]) => spotsOf(list) <= settings.dailyCapacity;
   while (remaining.length && clusters.length < maxClusters) {
     let seedIdx = 0;
     remaining.forEach((s, i) => {
@@ -259,7 +271,7 @@ export function clusterStops(stops: Stop[], settings: Settings, maxClusters: num
     });
     const cluster = [remaining.splice(seedIdx, 1)[0]];
     for (;;) {
-      if (!remaining.length || cluster.length >= settings.dailyCapacity) break;
+      if (!remaining.length || spotsOf(cluster) + 1 > settings.dailyCapacity) break;
       const ranked = remaining
         .map((s) => ({ s, d: Math.min(...cluster.map((c) => metres([c.lat, c.lng], [s.lat, s.lng]))) }))
         .sort((a, b) => a.d - b.d || a.s.key.localeCompare(b.s.key));
@@ -294,12 +306,13 @@ function dayPlan(date: string, kind: DayPlan["kind"], stops: Stop[], ctx: PlanCo
     rain: !!lock?.rain,
     stops: r.ordered,
     homes: r.ordered.length,
+    spots: spotsOf(r.ordered),
     cutMinutes: r.cutMinutes,
     driveMinutes: r.driveMinutes,
     totalMinutes: r.totalMinutes,
     km: r.km,
-    full: r.ordered.length >= settings.dailyCapacity,
-    over: r.ordered.length > settings.dailyCapacity,
+    full: spotsOf(r.ordered) + 1 > settings.dailyCapacity,
+    over: spotsOf(r.ordered) > settings.dailyCapacity,
     long: r.totalMinutes > settings.maxDayMinutes,
   };
 }
@@ -341,7 +354,7 @@ export function planWeek(ws: string, ctx: PlanContext, opts: PlanOptions): WeekP
 }
 
 /** A pretend stop for testing whether a new booking fits. */
-export function testStop(key: string, week: string, zoneId: string, lat: number, lng: number): Stop {
+export function testStop(key: string, week: string, zoneId: string, lat: number, lng: number, large = false): Stop {
   return {
     key,
     code: key,
@@ -360,14 +373,16 @@ export function testStop(key: string, week: string, zoneId: string, lat: number,
     addons: { trim: false, blow: false },
     paid: false,
     moved: false,
+    weight: large ? LARGE_YARD_SPOTS : 1,
+    large,
     status: "scheduled",
   };
 }
 
 /** Does this week still have room on its open weekdays for one more home at this spot? (Unpaid holds count.) */
-export function weekHasRoom(ctx: PlanContext, week: string, zoneId: string, lat: number, lng: number, today: string) {
+export function weekHasRoom(ctx: PlanContext, week: string, zoneId: string, lat: number, lng: number, today: string, large = false) {
   const before = planWeek(week, ctx, { includePending: true, today });
-  const after = planWeek(week, ctx, { includePending: true, today, extra: [testStop("NEW", week, zoneId, lat, lng)] });
+  const after = planWeek(week, ctx, { includePending: true, today, extra: [testStop("NEW", week, zoneId, lat, lng, large)] });
   return after.unplaced.length <= before.unplaced.length && !after.unplaced.some((s) => s.key === "NEW");
 }
 
@@ -379,7 +394,7 @@ export function weekSpots(ctx: PlanContext, week: string, today: string) {
   let n = 0;
   for (const d of plan.days) {
     if (d.kind !== "weekday" || d.locked || d.closed) continue;
-    n += Math.max(0, settings.dailyCapacity - d.homes);
+    n += Math.max(0, Math.floor(settings.dailyCapacity - d.spots));
   }
   return n;
 }

@@ -94,9 +94,9 @@ export function BookingWizard({ initial }: { initial: Availability }) {
   const prebookQueued = mode === "prebook" && avail.prebook.pickWeek && !avail.regularOpen;
   const weeksChosen = mode === "prebook" && !avail.prebook.pickWeek ? [avail.prebook.week] : pickWeek && week ? [week] : [];
   const quote = useMemo(
-    () => buildQuote({ customerType: form.customerType, plan, weeks: weeksChosen, cutCount, addons }, { prices: p }),
+    () => buildQuote({ customerType: form.customerType, plan, weeks: weeksChosen, cutCount, addons, yard: pin?.yard }, { prices: p }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [form.customerType, plan, weeksChosen.join(), cutCount, addons, p],
+    [form.customerType, plan, weeksChosen.join(), cutCount, addons, p, pin?.yard],
   );
 
   const zone = avail.zones.find((z) => z.id === form.zoneId) ?? null;
@@ -250,6 +250,21 @@ export function BookingWizard({ initial }: { initial: Availability }) {
                 }}
               />
               {err("pin")}
+              {pin && form.customerType === "residential" && (
+                <div className={`callout${pin.yard === "large" ? " warn" : ""}`} style={{ marginTop: 10 }}>
+                  {pin.yard === "large" ? (
+                    <>
+                      <b>Large yard.</b> Your home has more yard than our standard village lots, so regular cuts are {money(p.regularResidential + p.largeYardExtra)} (
+                      {money(p.largeYardExtra)} more). Pre-booking stays {money(p.prebookResidentialFirst)} a cut for every yard.
+                    </>
+                  ) : (
+                    <>
+                      <b>Standard yard.</b> Regular cuts are {money(p.regularResidential)}.
+                    </>
+                  )}{" "}
+                  We confirm the size on our first visit.
+                </div>
+              )}
             </div>
             <div className={`field${errors.zoneId ? " error" : ""}`}>
               <span className="label">Your colour zone</span>
@@ -371,19 +386,19 @@ export function BookingWizard({ initial }: { initial: Availability }) {
               <div className={`week-offer${acceptRegular ? "" : " warn"}`}>
                 <h3>Pre-booking is full</h3>
                 <p>
-                  All {avail.prebook.cap} pre-booking spots are taken. <b>Cuts are now {money(form.customerType === "business" ? p.regularBusiness : p.regularResidential)} each.</b>{" "}
+                  All {avail.prebook.cap} pre-booking spots are taken. <b>Cuts are now {money(quote.basePrice)} each{pin?.yard === "large" && form.customerType === "residential" ? " for your large yard" : ""}.</b>{" "}
                   You can book now and pay by e-transfer. We&apos;ll schedule you from week 2 as soon as the regular season opens, and email you your week.
                 </p>
                 <label className="agree" style={{ margin: "10px 0 0" }}>
                   <input type="checkbox" checked={acceptRegular} onChange={(e) => setAcceptRegular(e.target.checked)} />
-                  <span>Yes, I want to continue at {money(form.customerType === "business" ? p.regularBusiness : p.regularResidential)} a cut.</span>
+                  <span>Yes, I want to continue at {money(quote.basePrice)} a cut.</span>
                 </label>
               </div>
             )}
 
             {mode === "regular" && (
               <div className="callout" style={{ marginBottom: 14 }}>
-                <b>Cuts are now {money(form.customerType === "business" ? p.regularBusiness : p.regularResidential)} each.</b> Pre-booking is closed.
+                <b>Cuts are now {money(quote.basePrice)} each{pin?.yard === "large" && form.customerType === "residential" ? " for your large yard" : ""}.</b> Pre-booking is closed.
               </div>
             )}
 
@@ -499,6 +514,12 @@ export function BookingWizard({ initial }: { initial: Availability }) {
                 {plan === "prebook" && <li>Pre-booking is for the first {avail.prebook.cap} homes, one per house number. Your second cut is prepaid and you pick its week after the opening week.</li>}
                 {plan === "prepaid" && <li>Prepaid cuts are already paid for. Pick the week for each one from your booking page whenever you want it.</li>}
                 <li>You book a week. We email you your exact day once that day&apos;s route is set.</li>
+                {form.customerType === "residential" && (
+                  <li>
+                    Large yards pay {money(p.largeYardExtra)} more per cut at the regular price (pre-booking is {money(p.prebookResidentialFirst)} for every yard). If your yard
+                    size turns out different, we update it for your future bookings. What you&apos;ve paid doesn&apos;t change.
+                  </li>
+                )}
                 <li>If rain stops us, your cut moves to the next day (weekends included) and we email you. Paid cuts aren&apos;t lost to weather.</li>
                 <li>Please keep gates unlocked, toys and garbage off the lawn, and pets secured on cut days.</li>
                 <li>We save your home&apos;s location to plan our routes. We don&apos;t share it with anyone without your permission.</li>
@@ -540,6 +561,12 @@ export function BookingWizard({ initial }: { initial: Availability }) {
           <div className="line">
             <span>Registered homeowner</span>
             <span>{form.isHomeowner ? form.name : form.homeownerName}</span>
+          </div>
+        )}
+        {pin && form.customerType === "residential" && (
+          <div className="line">
+            <span>Yard</span>
+            <span>{pin.yard === "large" ? "Large" : "Standard"}</span>
           </div>
         )}
         {zone && (

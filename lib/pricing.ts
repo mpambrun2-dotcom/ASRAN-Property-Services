@@ -25,6 +25,7 @@ export type QuoteInput = {
   /** Total number of cuts being paid for (prepaid plan). Pre-booking is always 2, one-time is always 1. */
   cutCount: number;
   addons: { trim: boolean; blow: boolean };
+  yard?: "standard" | "large";
 };
 
 export type Quote = {
@@ -40,16 +41,18 @@ export type Quote = {
   addonPerCut: number;
 };
 
-export function cutPrice(customerType: CustomerType, plan: BookingPlan, settings: Pick<Settings, "prices">) {
+/** Price of one cut. Large home yards pay the extra at the regular price; pre-booking and businesses don't change. */
+export function cutPrice(customerType: CustomerType, plan: BookingPlan, settings: Pick<Settings, "prices">, yard: "standard" | "large" = "standard") {
   const p = settings.prices;
   if (plan === "prebook") return customerType === "business" ? p.prebookBusiness : p.prebookResidentialFirst;
-  return customerType === "business" ? p.regularBusiness : p.regularResidential;
+  if (customerType === "business") return p.regularBusiness;
+  return p.regularResidential + (yard === "large" ? (p.largeYardExtra ?? 10) : 0);
 }
 
 export function buildQuote(input: QuoteInput, settings: Pick<Settings, "prices">): Quote {
   const p = settings.prices;
   const addonPerCut = (input.addons.trim ? p.addonTrim : 0) + (input.addons.blow ? p.addonBlow : 0);
-  const basePrice = cutPrice(input.customerType, input.plan, settings);
+  const basePrice = cutPrice(input.customerType, input.plan, settings, input.yard);
   const cutCount = input.plan === "prebook" ? 2 : input.plan === "one-time" ? 1 : Math.max(1, Math.floor(input.cutCount));
   const weeks = [...new Set(input.weeks)].sort().slice(0, cutCount);
   const tier: BookedCut["priceTier"] = input.plan === "prebook" ? (input.customerType === "business" ? "prebook" : "first") : "regular";

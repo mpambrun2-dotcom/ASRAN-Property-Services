@@ -2,7 +2,8 @@ import "server-only";
 import type { Settings } from "./config";
 import { addDays, buildQuote, currentPhase, cutPrice, money, normalizeHouseNumber, prepaidCut, todayInSask, weekLabel } from "./pricing";
 import { zoneAt } from "./zones";
-import { getLocks, getSettings, listBookings, saveBooking, saveSettings, getBooking, withLock } from "./store";
+import { getLocks, getSettings, listBookings, listHomes, saveBooking, saveSettings, getBooking, withLock } from "./store";
+import { yardEstimate, yardOf, type YardSize } from "./homes";
 import { firstWeek, seasonWeeks, weekHasRoom, weekSpots, weekStart, zoneCentre, type DayLock, type PlanContext } from "./planner";
 import type { Booking, BookingPlan, CustomerType, PublicBooking } from "./types";
 
@@ -120,6 +121,7 @@ export function toPublic(b: Booking, settings: Settings): PublicBooking {
     cuts: b.cuts,
     total: b.total,
     createdAt: b.createdAt,
+    yard: b.yard ?? "standard",
     plan: b.plan ?? "one-time",
     credits: b.credits ?? 0,
     prebooked: !!b.prebooked,
@@ -231,6 +233,10 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
     if (!zone) throw new BookingError("Please choose the colour zone for your area.", "zoneId");
 
     const mine = bookings.filter((b) => ACTIVE.includes(b.status) && b.houseNumber === houseNumber);
+    // Yard size: the owner's setting for this home on the housing map, else estimated from the room around it.
+    const homes = await listHomes();
+    const tapped = input.homeId ? homes.find((h) => h.id === input.homeId) : undefined;
+    const yard: YardSize = tapped ? yardOf(tapped, homes) : yardEstimate(homes, [input.lat!, input.lng!]);
     const w1 = firstWeek(settings);
     let weeks: string[] = [];
     let queued = false;
@@ -240,14 +246,14 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
     if (plan === "prebook") {
       if (mine.some((b) => b.plan === "prebook")) throw new BookingError(`House #${input.houseNumber.replace(/^#/, "")} is already pre-booked.`, "houseNumber");
       if (!prebookOpen(settings, bookings, today))
-        throw new BookingError(`Pre-booking is full. Cuts are now ${money(cutPrice(input.customerType, "one-time", settings))}.`, "prebookFull");
+        throw new BookingError(`Pre-booking is full. Cuts are now ${money(cutPrice(input.customerType, "one-time", settings))}${input.customerType === "residential" ? ` (${money(cutPrice("residential", "one-time", settings, "large"))} for large yards)` : ""}.`, "prebookFull");
       if (!prebookPicksWeek(settings, today)) weeks = [w1];
       else if (!settings.regularOpen) queued = true; // first $40 cut booked when the regular season opens
       else {
         // Opening week has started: the first $40 cut goes in a week the customer picks.
         const open = regularWeeks(settings, today);
         if (!input.week || !open.includes(input.week)) throw new BookingError("Please choose a week for your first cut.", "week");
-        if (!weekHasRoom(ctx, input.week, zone.id, input.lat!, input.lng!, today))
+        if (!weekHasRoom(ctx, input.week, zone.id, input.lat!, input.lng!, today, yard === "large"))
           throw new BookingError(`The week of ${weekLabel(input.week)} just filled up. Please pick another week.`, "week");
         weeks = [input.week];
       }
@@ -265,14 +271,14 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
         if (!input.week || !open.includes(input.week)) throw new BookingError("Please choose a week.", "week");
         if (mine.some((b) => b.cuts.some((c) => weekStart(c.date) === input.week)))
           throw new BookingError(`House #${input.houseNumber.replace(/^#/, "")} is already booked that week. Please pick another week.`, "week");
-        if (!weekHasRoom(ctx, input.week, zone.id, input.lat!, input.lng!, today))
+        if (!weekHasRoom(ctx, input.week, zone.id, input.lat!, input.lng!, today, yard === "large"))
           throw new BookingError(`The week of ${weekLabel(input.week)} just filled up. Please pick another week.`, "week");
         weeks = [input.week];
       }
     }
     cutCount = Math.max(cutCount, weeks.length);
 
-    const quote = buildQuote({ customerType: input.customerType, plan, weeks, cutCount, addons: input.addons }, settings);
+    const quote = buildQuote({ customerType: input.customerType, plan, weeks, cutCount, addons: input.addons, yard }, settings);
     const nowIso = now.toISOString();
     const booking: Booking = {
       code: makeCode(new Set(bookings.map((b) => b.code))),
@@ -282,6 +288,7 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
       holdExpiresAt: new Date(now.getTime() + settings.holdHours * 3600_000).toISOString(),
       phase: plan === "prebook" ? "prebook" : "regular",
       customerType: input.customerType,
+      yard,
       houseNumber,
       houseNumberDisplay: input.houseNumber.replace(/^#\s*/, ""),
       zoneId: zone.id,
@@ -347,7 +354,7 @@ export async function scheduleCredit(code: string, week: string, by: "customer" 
     if (sameHouse.some((x) => x.cuts.some((c) => weekStart(c.date) === week))) throw new BookingError("This home already has a cut booked that week.", "week");
     const zone = settings.zones.find((z) => z.id === b.zoneId);
     const centre = zone ? zoneCentre(zone) : ([53.7, -109.95] as [number, number]);
-    if (!weekHasRoom({ settings, bookings, locks }, week, b.zoneId, b.lat ?? centre[0], b.lng ?? centre[1], today))
+    if (!weekHasRoom({ settings, bookings, locks }, week, b.zoneId, b.lat ?? centre[0], b.lng ?? centre[1], today, b.yard === "large"))
       throw new BookingError(`The week of ${weekLabel(week)} is full. Please pick another week.`, "week");
     const left = (b.credits ?? 0) - 1;
     const updated: Booking = {
@@ -368,7 +375,7 @@ export function firstOpenWeekFor(b: Booking, ctx: PlanContext, today: string): s
   const centre = zone ? zoneCentre(zone) : ([53.7, -109.95] as [number, number]);
   for (const w of regularWeeks(ctx.settings, today)) {
     if (b.cuts.some((c) => weekStart(c.date) === w)) continue;
-    if (weekHasRoom(ctx, w, b.zoneId, b.lat ?? centre[0], b.lng ?? centre[1], today)) return w;
+    if (weekHasRoom(ctx, w, b.zoneId, b.lat ?? centre[0], b.lng ?? centre[1], today, b.yard === "large")) return w;
   }
   return null;
 }

@@ -2,7 +2,7 @@ import "server-only";
 import { loadAll } from "./bookings";
 import { sendDayConfirmed, sendRainMoved } from "./email";
 import { addDays, prettyDate, todayInSask, weekLabel } from "./pricing";
-import { fmtHours, metres, planWeek, weekStart, zoneCentre, type DayLock, type PlanContext } from "./planner";
+import { fmtHours, LARGE_YARD_SPOTS, metres, planWeek, weekStart, zoneCentre, type DayLock, type PlanContext } from "./planner";
 import { sendPush } from "./push";
 import { addAlertIfNew, deleteLock, listAlerts, saveAlert, saveBooking, saveLock, withLock, type Alert } from "./store";
 import type { Booking } from "./types";
@@ -139,7 +139,7 @@ export async function refreshAlerts(now = new Date()) {
     const plan = planWeek(ws, ctx, { today, allowOverflow: true });
     for (const d of plan.days) {
       if (d.locked || d.closed || !d.homes) continue;
-      const what = `${d.homes} homes, about ${fmtHours(d.totalMinutes)}`;
+      const what = `${d.homes} homes (${d.spots} of ${settings.dailyCapacity} spots), about ${fmtHours(d.totalMinutes)}`;
       if (d.full) make(`full:${d.date}`, "full", d.date, `${longDay(d.date)} is fully booked`, `${what}. Check the route and tap Confirm to lock it and email these customers.`);
       else if (d.date === today || d.date === tomorrow)
         make(
@@ -212,7 +212,13 @@ export async function fillConfirmedDays(code: string, now = new Date()) {
       const key = `${b.code}:${c.date}`;
       if (c.serviceDate || c.status === "done" || c.status === "skipped" || lockedKeys.has(key)) continue;
       const ws = weekStart(c.date);
-      const open = Object.values(locks).filter((l) => !l.rain && l.date >= today && weekStart(l.date) === ws && l.keys.filter((k) => byCode.get(k.split(":")[0])?.status === "confirmed").length < settings.dailyCapacity);
+      const weight = b.yard === "large" ? LARGE_YARD_SPOTS : 1;
+      const used = (l: DayLock) =>
+        l.keys.reduce((n, k) => {
+          const o = byCode.get(k.split(":")[0]);
+          return o?.status === "confirmed" ? n + (o.yard === "large" ? LARGE_YARD_SPOTS : 1) : n;
+        }, 0);
+      const open = Object.values(locks).filter((l) => !l.rain && l.date >= today && weekStart(l.date) === ws && used(l) + weight <= settings.dailyCapacity);
       if (!open.length) continue;
       const dist = (l: DayLock) => Math.min(...l.keys.map(where).filter((p): p is [number, number] => !!p).map((p) => metres(p, home)), Infinity);
       const best = open.sort((x, y) => dist(x) - dist(y) || x.date.localeCompare(y.date))[0];

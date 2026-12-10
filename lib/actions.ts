@@ -4,7 +4,7 @@ import { BookingError, loadAll, placeQueued, scheduleCredit, updateBooking } fro
 import { sendBookingConfirmed, sendWeekBooked } from "./email";
 import { syncHomeFromBooking } from "./homes-server";
 import { fillConfirmedDays, refreshAlerts } from "./schedule";
-import { getSettings, saveBooking, withLock } from "./store";
+import { getSettings, listHomes, saveBooking, saveHome, withLock } from "./store";
 import type { Booking, BookedCut } from "./types";
 
 export type AdminAction =
@@ -14,7 +14,8 @@ export type AdminAction =
   | { type: "assign"; workerId: string }
   | { type: "cutStatus"; date: string; status: NonNullable<BookedCut["status"]> }
   | { type: "notes"; adminNotes: string }
-  | { type: "scheduleCredit"; week: string };
+  | { type: "scheduleCredit"; week: string }
+  | { type: "yard"; yard: "standard" | "large" };
 
 export class ActionError extends Error {}
 
@@ -74,6 +75,10 @@ export async function applyAction(code: string, action: AdminAction): Promise<Bo
         };
       case "notes":
         return { ...b, adminNotes: action.adminNotes.slice(0, 2000) };
+      case "yard":
+        // Prices already paid stay as they are; the size counts for routes now and prices future bookings.
+        if (action.yard !== "standard" && action.yard !== "large") throw new ActionError("Unknown yard size.");
+        return { ...b, yard: action.yard, history: log(`Yard size set to ${action.yard}. Paid cuts keep their price; future bookings use the new size.`) };
       default:
         return b;
     }
@@ -102,7 +107,15 @@ export async function applyAction(code: string, action: AdminAction): Promise<Bo
       result = placed;
     }
   }
+  // Remember the size on the housing map so this home's next bookings are priced right.
+  if (updated && action.type === "yard" && updated.homeId) {
+    await withLock(async () => {
+      const homes = await listHomes();
+      const h = homes.find((x) => x.id === updated.homeId);
+      if (h) await saveHome({ ...h, yard: action.yard, updatedAt: new Date().toISOString() });
+    });
+  }
   if (updated && action.type === "confirm") await fillConfirmedDays(code).catch((e) => console.error("[fill]", e));
-  if (updated && (action.type === "confirm" || action.type === "cancel" || action.type === "reopen" || action.type === "cutStatus")) await refreshAlerts().catch((e) => console.error("[alerts]", e));
+  if (updated && (action.type === "confirm" || action.type === "cancel" || action.type === "reopen" || action.type === "cutStatus" || action.type === "yard")) await refreshAlerts().catch((e) => console.error("[alerts]", e));
   return result;
 }

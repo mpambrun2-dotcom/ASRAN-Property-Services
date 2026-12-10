@@ -35,6 +35,8 @@ export type Booking = {
   /** True if the person booking owns the home. */
   isHomeowner: boolean;
   homeownerName: string;
+  /** Yard size when booked (standard, or large: +$10 a cut at the regular price, 1.5 spots on a day). */
+  yard?: "standard" | "large";
   /** Housing-map home the customer tapped (null if they placed a pin where no home was mapped). */
   homeId: string | null;
   lat: number | null;
@@ -82,6 +84,7 @@ export type PublicBooking = Pick<
   | "cuts"
   | "total"
   | "createdAt"
+  | "yard"
 > & {
   plan: BookingPlan;
   credits: number;

@@ -37,6 +37,16 @@ export default async function HomePage() {
       ),
     },
     {
+      q: "Is there a different price for big yards?",
+      a: (
+        <>
+          Standard yards, about the size of a subdivision lot, are {money(p.regularResidential)} a cut. Larger yards that take more time are{" "}
+          {money(p.regularResidential + p.largeYardExtra)} a cut at the regular price. Pre-booking is {money(p.prebookResidentialFirst)} a cut for every yard size. We
+          estimate your size from our map when you book and confirm it on our first visit.
+        </>
+      ),
+    },
+    {
       q: "Do I pick the day?",
       a: "You pick the week. We plan our routes so homes close together are cut on the same day, then email you your exact day once that day's route is set.",
     },
@@ -209,8 +219,12 @@ export default async function HomePage() {
                 <h3>Regular season</h3>
                 <p className="when">After the first {a.homeCap} homes, from week 2</p>
                 <div className="price-line">
-                  <span>Homes, per cut</span>
+                  <span>Homes, standard yard, per cut</span>
                   <b>{money(p.regularResidential)}</b>
+                </div>
+                <div className="price-line">
+                  <span>Homes, large yard, per cut</span>
+                  <b>{money(p.regularResidential + p.largeYardExtra)}</b>
                 </div>
                 <div className="price-line">
                   <span>Businesses, per cut</span>

@@ -24,8 +24,40 @@ export type Home = {
   dogs: boolean;
   access: string;
   notes: string;
+  /** Set by the owner. When empty, the size is estimated from how much room the home has (yardEstimate). */
+  yard?: YardSize;
   updatedAt: string | null;
 };
+
+export type YardSize = "standard" | "large";
+
+/**
+ * Standard yards are sized like the clustered subdivisions, where homes are about 60-70 m from their nearest
+ * neighbour. A home with more room around it than that is estimated as a large yard (more to cut).
+ */
+export const STANDARD_SPACING_M = 90;
+
+function metresBetween(a: LatLng, b: LatLng) {
+  const kx = 111320 * Math.cos((((a[0] + b[0]) / 2) * Math.PI) / 180);
+  return Math.hypot((a[0] - b[0]) * 110540, (a[1] - b[1]) * kx);
+}
+
+/** Estimated yard size at a spot: how far the nearest other home is. `self` = the home at this spot, if any. */
+export function yardEstimate(homes: Pick<Home, "id" | "lat" | "lng" | "status">[], p: LatLng, selfId?: string | null): YardSize {
+  let near = Infinity;
+  for (const h of homes) {
+    if (h.status === "not-a-home" || h.id === selfId) continue;
+    const m = metresBetween(p, [h.lat, h.lng]);
+    if (m < 12 && !selfId) continue; // the pin is on this home itself
+    if (m < near) near = m;
+  }
+  return near <= STANDARD_SPACING_M ? "standard" : "large";
+}
+
+/** A home's yard size: the owner's choice, else the estimate. */
+export function yardOf(home: Home, homes: Home[]): YardSize {
+  return home.yard ?? yardEstimate(homes, [home.lat, home.lng], home.id);
+}
 
 export const HOME_STATUS_LABEL: Record<HomeStatus, string> = {
   detected: "Not checked yet",
@@ -56,6 +88,7 @@ export function sanitizeHomePatch(input: unknown): Partial<Home> | null {
   if ("dogs" in b) out.dogs = b.dogs === true;
   if ("access" in b) out.access = clip(b.access, 300);
   if ("notes" in b) out.notes = clip(b.notes, 1000);
+  if (b.yard === "standard" || b.yard === "large") out.yard = b.yard;
   if (typeof b.lat === "number" && typeof b.lng === "number" && Math.abs(b.lat - 53.7) < 0.5 && Math.abs(b.lng + 110) < 0.6) {
     out.lat = Math.round(b.lat * 1e6) / 1e6;
     out.lng = Math.round(b.lng * 1e6) / 1e6;
