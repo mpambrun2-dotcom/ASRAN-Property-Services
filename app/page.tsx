@@ -4,41 +4,41 @@ import { ServiceArea } from "@/components/ServiceArea";
 import { SiteHeader } from "@/components/SiteHeader";
 import { loadAll, publicAvailability } from "@/lib/bookings";
 import { BUSINESS } from "@/lib/config";
-import { money } from "@/lib/pricing";
+import { money, prettyDate } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
 
 
 export default async function HomePage() {
-  const { settings, bookings, locks } = await loadAll();
-  const a = publicAvailability(settings, bookings, locks);
+  const { settings, bookings } = await loadAll();
+  const a = publicAvailability(settings, bookings);
   const p = a.prices;
-  const prebook = a.phase === "prebook";
-  const w1 = a.prebook.label;
+  const prebook = a.mode === "prebook";
+  const serviceDays = "Monday to Friday";
+  const pkg = money(p.prebookResidentialFirst * p.prebookResidentialFirstCount);
 
   const faqs: { q: string; a: React.ReactNode }[] = [
     {
-      q: "How does the $40 pre-booking price work?",
+      q: "How does pre-booking work?",
       a: (
         <>
-          The first {a.homeCap} homes pay {money(p.prebookResidentialFirst * 2)} up front for 2 cuts at {money(p.prebookResidentialFirst)} each. Your first cut is in
-          the opening week ({w1}). Your second cut is already paid for, and you pick its week any time after the opening week. One pre-booking per house number.
+          The first {a.homeCap} homes pay {pkg} up front for their first {p.prebookResidentialFirstCount} cuts ({money(p.prebookResidentialFirst)} each). Cut 1 is in week 1 (
+          {a.week1Label}). After week 1, you pick the week for cut 2 from your booking page. It&apos;s already paid, so it shows as $0. One pre-booking per house number.
         </>
       ),
     },
     {
-      q: "What happens after the first 100 homes?",
+      q: "What happens after the pre-booking spots are gone?",
       a: (
         <>
-          Pre-booking closes as soon as {a.homeCap} homes have booked. After that, cuts are {money(p.regularResidential)} each for homes and{" "}
-          {money(p.regularBusiness)} for businesses, starting from week 2. You can book one cut at a time, or pay for several cuts up front and pick each week when
-          you want it.
+          Cuts are {money(p.regularResidential)} for homes and {money(p.regularBusiness)} for businesses. You can still book and pay right away, and we put you on the list for
+          week 2 onward. Once the regular season opens, you can book one cut at a time or prepay several and pick a week for each one whenever you want it.
         </>
       ),
     },
     {
-      q: "Do I pick the day?",
-      a: "You pick the week. We plan our routes so homes close together are cut on the same day, then email you your exact day once that day's route is set.",
+      q: "Do I pick my day?",
+      a: "You pick the week. We group homes that are close together into each day's route so we can cut more lawns, and we email you your exact day once it's set (by 6 PM the evening before at the latest).",
     },
     {
       q: "How do I pay?",
@@ -60,7 +60,7 @@ export default async function HomePage() {
     },
     {
       q: "What if it rains on my cut day?",
-      a: "We move your cut to the next day (weekends included) and email you your new day. You don't lose a paid cut because of weather.",
+      a: "Everything moves over one day and we email you your new day. You don't lose a paid cut because of weather.",
     },
     {
       q: "What's included in a cut?",
@@ -74,10 +74,6 @@ export default async function HomePage() {
     {
       q: "Do you come out to rural homes?",
       a: "Yes. We plan routes through the village first to keep prices down, and rural and acreage homes are welcome. Pick 'Rural / acreage' when you book and tell us how to find you.",
-    },
-    {
-      q: "What if a week is full?",
-      a: "Pick another week. Each week shows how full it is when you book.",
     },
     {
       q: "Can I change or cancel my dates?",
@@ -115,9 +111,11 @@ export default async function HomePage() {
                       <sup>$</sup>
                       {p.prebookResidentialFirst}
                     </div>
-                    <p className="what">a cut for the first {a.homeCap} homes: {money(p.prebookResidentialFirst * 2)} for 2 cuts</p>
+                    <p className="what">
+                      a cut: {pkg} for your first {p.prebookResidentialFirstCount} cuts when you pre-book
+                    </p>
                     <p className="then">
-                      Opening week {w1}, plus a second prepaid cut. Then {money(p.regularResidential)} a cut.
+                      First {a.homeCap} homes only. Then {money(p.regularResidential)} a cut. Businesses {money(p.regularBusiness)} a cut.
                     </p>
                   </>
                 ) : (
@@ -133,15 +131,13 @@ export default async function HomePage() {
               </div>
 
               <div className="spots-card">
-                <h2>{a.homesLeft > 0 ? `${a.homesLeft} of ${a.homeCap} pre-booking spots left` : `All ${a.homeCap} pre-booking spots are taken`}</h2>
-                <p>
-                  {a.homesLeft > 0
-                    ? `The first ${a.homeCap} homes get 2 cuts for ${money(p.prebookResidentialFirst * 2)}.`
-                    : `You can still book at ${money(p.regularResidential)} a cut from week 2.`}
-                </p>
-                <div className="blades" role="img" aria-label={`${a.prebook.booked} of ${a.homeCap} pre-booking spots booked`}>
+                <h2>
+                  {a.homesLeft} of {a.homeCap} pre-booking spots left
+                </h2>
+                <p>The first {a.homeCap} homes get the pre-booking price and a spot in week 1.</p>
+                <div className="blades" role="img" aria-label={`${a.homesBooked} of ${a.homeCap} home spots booked`}>
                   {Array.from({ length: a.homeCap }, (_, i) => (
-                    <span key={i} className={`blade${i < a.prebook.booked ? " taken" : ""}`} />
+                    <span key={i} className={`blade${i < a.homesBooked ? " taken" : ""}`} />
                   ))}
                 </div>
                 <div className="blades-key" aria-hidden="true">
@@ -168,7 +164,7 @@ export default async function HomePage() {
             <ol className="steps-line">
               <li>
                 <h3>Pick your week</h3>
-                <p>Enter your house number, tap your home on the map and choose your week. We email you your exact day once your route is set.</p>
+                <p>Enter your house number, tap your house on the map and choose your week. We work out the best day for your area.</p>
               </li>
               <li>
                 <h3>Send your e-transfer</h3>
@@ -178,7 +174,7 @@ export default async function HomePage() {
               </li>
               <li>
                 <h3>You're on the schedule</h3>
-                <p>We match your payment and confirm your booking. Then we email you your day and take care of the yard.</p>
+                <p>We match your payment and confirm your booking. When your day&apos;s route is set, we email you your day.</p>
               </li>
             </ol>
           </div>
@@ -188,26 +184,26 @@ export default async function HomePage() {
           <div className="wrap">
             <div className="section-head">
               <h2 id="price-title">{a.seasonYear} prices</h2>
-              <p className="lead">You pay for each cut. Book one week at a time, or pay for several cuts up front and pick your weeks.</p>
+              <p className="lead">Pay for each cut, or prepay several and pick the weeks as you go.</p>
             </div>
             <div className="price-board">
               <div className={`price-col${prebook ? " now" : ""}`}>
                 {prebook && <span className="tag">Available now</span>}
                 <h3>Pre-booking</h3>
-                <p className="when">First {a.homeCap} homes, opening week {w1}</p>
+                <p className="when">First {a.homeCap} homes, week 1</p>
                 <div className="price-line">
-                  <span>Homes, 2 cuts at {money(p.prebookResidentialFirst)}</span>
-                  <b>{money(p.prebookResidentialFirst * 2)}</b>
+                  <span>Homes, first {p.prebookResidentialFirstCount} cuts</span>
+                  <b>{pkg}</b>
                 </div>
                 <div className="price-line">
-                  <span>Businesses, 2 cuts at {money(p.prebookBusiness)}</span>
-                  <b>{money(p.prebookBusiness * 2)}</b>
+                  <span>That&apos;s per cut</span>
+                  <b>{money(p.prebookResidentialFirst)}</b>
                 </div>
               </div>
               <div className={`price-col${!prebook ? " now" : ""}`}>
                 {!prebook && <span className="tag">Current prices</span>}
                 <h3>Regular season</h3>
-                <p className="when">After the first {a.homeCap} homes, from week 2</p>
+                <p className="when">After pre-booking fills</p>
                 <div className="price-line">
                   <span>Homes, per cut</span>
                   <b>{money(p.regularResidential)}</b>
@@ -227,7 +223,7 @@ export default async function HomePage() {
                 <b>{money(p.addonBlow)}</b>blowing
               </span>
               <Link className="btn btn-dark" href="/book" style={{ marginLeft: "auto" }}>
-                Check open weeks
+                Check open dates
               </Link>
             </div>
           </div>
@@ -242,7 +238,7 @@ export default async function HomePage() {
               <article>
                 <span className="badge green">Booking now</span>
                 <h3 style={{ marginTop: 14 }}>Weekly lawn cuts</h3>
-                <p>Mowing in the weeks you choose, all season long.</p>
+                <p>Mowing on the days you choose, all season long.</p>
               </article>
               <article>
                 <span className="badge green">Add to any cut</span>
@@ -263,8 +259,8 @@ export default async function HomePage() {
             <div className="section-head">
               <h2 id="area-title">Where we work</h2>
               <p className="lead">
-                We plan each day around homes that are close together, so we spend our time cutting instead of driving. Find your area below. Once
-                your day&apos;s route is set, we&apos;ll email you the day we&apos;re coming.
+                We cut one colour area at a time so we finish one part of the Nation before moving to the next. Find your area below. When you
+                book, we&apos;ll email you the evening before we come. We take up to {a.dailyCapacity} homes a day, so book early to get your spot.
               </p>
             </div>
             <ServiceArea zones={a.zones} />
@@ -314,12 +310,14 @@ export default async function HomePage() {
         <section className="closer" id="contact" aria-labelledby="closer-title">
           <div className="wrap">
             <div>
-              <h2 id="closer-title">{a.prebook.open ? `${a.homesLeft} pre-booking spots left for ${a.seasonYear}.` : `Book your ${a.seasonYear} cuts.`}</h2>
-              <p>Service Monday to Friday. Interac e-transfer only. Questions: {BUSINESS.email}</p>
+              <h2 id="closer-title">{prebook ? `${a.homesLeft} pre-booking spots left for ${a.seasonYear}.` : `Book your ${a.seasonYear} cuts.`}</h2>
+              <p>
+                Service {serviceDays}. Interac e-transfer only. Questions: {BUSINESS.email}
+              </p>
             </div>
             <div className="hero-actions">
               <Link className="btn btn-gold" href="/book">
-                {a.prebook.open ? "Pre-book my cuts" : "Book my cuts"}
+                {prebook ? "Pre-book my cuts" : "Book my cuts"}
               </Link>
               <Link className="btn btn-ghost" href="/book/find">
                 Check my booking

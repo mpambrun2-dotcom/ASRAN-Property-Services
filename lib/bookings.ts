@@ -1,12 +1,11 @@
 import "server-only";
 import type { Settings } from "./config";
-import { addDays, buildQuote, currentPhase, cutPrice, money, normalizeHouseNumber, prepaidCut, todayInSask, weekLabel } from "./pricing";
+import { normalizeHouseNumber, todayInSask } from "./pricing";
 import { zoneAt } from "./zones";
-import { getLocks, getSettings, listBookings, saveBooking, saveSettings, getBooking, withLock } from "./store";
-import { firstWeek, seasonWeeks, weekHasRoom, weekSpots, weekStart, zoneCentre, type DayLock, type PlanContext } from "./planner";
-import type { Booking, BookingPlan, CustomerType, PublicBooking } from "./types";
-
-const ACTIVE: Booking["status"][] = ["pending", "confirmed"];
+import { getLocks, getSettings, listBookings, saveBooking, getBooking, withLock } from "./store";
+import { weekSpots, weeksThatDontFit, weekStart, type DayLock } from "./planner";
+import { ACTIVE, openWeeks, prebookCount, quote, seasonMode, seasonWeeks, week1, weekLabel, weekLoad, type Mode } from "./season";
+import type { Booking, BookingKind, CustomerType, PublicBooking } from "./types";
 
 /** Releases unpaid bookings whose hold time has run out. */
 export async function refreshExpired(bookings: Booking[], now = new Date()): Promise<Booking[]> {
@@ -34,63 +33,38 @@ export async function loadAll(): Promise<{ settings: Settings; bookings: Booking
   return { settings, bookings, locks };
 }
 
-export function activeHomes(bookings: Booking[]): Set<string> {
-  return new Set(bookings.filter((b) => ACTIVE.includes(b.status)).map((b) => b.houseNumber));
+export function week1IsFull(settings: Settings, bookings: Booking[], locks: Record<string, DayLock>, now = new Date()) {
+  return (weekSpots({ settings, bookings, locks, now }, [week1(settings)])[week1(settings)] ?? 0) <= 0;
 }
 
-/** Homes holding or paid for a pre-booking (counts toward the 100). */
-export function prebookHomes(bookings: Booking[]): Set<string> {
-  return new Set(bookings.filter((b) => ACTIVE.includes(b.status) && b.plan === "prebook").map((b) => b.houseNumber));
-}
-
-/** Pre-booking is open until 100 homes have it, the regular season opens, or week 1 starts. */
-export function prebookOpen(settings: Settings, bookings: Booking[], today: string) {
-  return !settings.regularOpen && prebookHomes(bookings).size < settings.homeCap && today < firstWeek(settings);
-}
-
-/** Weeks customers can book at the regular price (after week 1, not over). */
-export function regularWeeks(settings: Settings, today: string) {
-  const w1 = firstWeek(settings);
-  return seasonWeeks(settings).filter((w) => w > w1 && addDays(w, 4) > today);
-}
-
-export function publicAvailability(settings: Settings, bookings: Booking[], locks: Record<string, DayLock>, opts: { weeks?: boolean } = {}, now = new Date()) {
-  const today = todayInSask(now);
-  const tomorrow = addDays(today, 1);
-  const ctx: PlanContext = { settings, bookings, locks };
-  const pre = prebookHomes(bookings);
-  const homes = activeHomes(bookings);
-  const w1 = firstWeek(settings);
+export function publicAvailability(settings: Settings, bookings: Booking[], locks?: Record<string, DayLock>) {
+  const now = new Date();
+  const mode = seasonMode(settings, bookings, locks && !settings.regularSeasonOpen ? week1IsFull(settings, bookings, locks, now) : false);
+  const booked = prebookCount(bookings);
+  const regularWeeks = openWeeks(settings, bookings, "regular", now);
+  const spots = locks ? weekSpots({ settings, bookings, locks, now }, mode === "prebook" ? [week1(settings)] : regularWeeks) : null;
   return {
     seasonYear: settings.seasonYear,
-    phase: currentPhase(settings),
-    today,
-    openingDay: settings.openingDay,
+    mode,
+    /** kept for older pages */
+    phase: mode === "regular" ? ("regular" as const) : ("prebook" as const),
     calendarStart: settings.calendarStart,
     calendarEnd: settings.calendarEnd,
+    week1: week1(settings),
+    week1Label: weekLabel(week1(settings)),
     homeCap: settings.homeCap,
-    homesBooked: homes.size,
-    homesLeft: Math.max(0, settings.homeCap - pre.size),
+    homesBooked: booked,
+    homesLeft: Math.max(0, settings.homeCap - booked),
+    weeklyCap: settings.weeklyCap,
+    dailyCapacity: settings.dailyCapacity,
     holdHours: settings.holdHours,
     maxCutsPerBooking: settings.maxCutsPerBooking,
     bookingOpen: settings.bookingOpen,
-    regularOpen: settings.regularOpen,
     prices: settings.prices,
     etransferEmail: settings.etransferEmail,
     zones: settings.zones,
-    prebook: {
-      week: w1,
-      label: weekLabel(w1, { year: true }),
-      cap: settings.homeCap,
-      booked: pre.size,
-      left: Math.max(0, settings.homeCap - pre.size),
-      open: prebookOpen(settings, bookings, today),
-    },
-    /** Regular weeks with how many homes each can still take (only once the regular season is open). */
-    weeks:
-      opts.weeks && settings.regularOpen
-        ? regularWeeks(settings, today).map((w) => ({ week: w, label: weekLabel(w), spots: weekSpots(ctx, w, tomorrow) }))
-        : [],
+    /** Weeks a regular or business booking can pick now, with homes left (only on the booking page). */
+    weeks: locks ? (mode === "prebook" ? [week1(settings)] : regularWeeks).map((w) => ({ monday: w, label: weekLabel(w), left: spots?.[w] ?? 0 })) : [],
   };
 }
 
@@ -102,6 +76,8 @@ export function toPublic(b: Booking, settings: Settings): PublicBooking {
     status: b.status,
     holdExpiresAt: b.holdExpiresAt,
     phase: b.phase,
+    kind: b.kind,
+    loyalty: b.loyalty,
     customerType: b.customerType,
     houseNumberDisplay: b.houseNumberDisplay,
     zoneId: b.zoneId,
@@ -110,14 +86,8 @@ export function toPublic(b: Booking, settings: Settings): PublicBooking {
     cuts: b.cuts,
     total: b.total,
     createdAt: b.createdAt,
-    plan: b.plan ?? "one-time",
-    credits: b.credits ?? 0,
-    prebooked: !!b.prebooked,
-    loyalty: !!b.loyalty,
-    queued: !!b.queued,
     etransferEmail: settings.etransferEmail,
     holdHours: settings.holdHours,
-    canSchedule: b.status === "confirmed" && (b.credits ?? 0) > 0 && settings.regularOpen && !b.queued,
   };
 }
 
@@ -132,6 +102,11 @@ function makeCode(existing: Set<string>): string {
 
 export type CreateInput = {
   customerType: CustomerType;
+  /** "regular" bookings only: 1 = one-time cut, 2+ = prepaid cuts. */
+  prepaidCount: number;
+  /** The customer agreed to "Pre-booking is full. Cuts are now $55. Do you want to continue?" */
+  acceptRegularPrice: boolean;
+  weeks: string[];
   houseNumber: string;
   zoneId: string;
   area: string;
@@ -147,13 +122,6 @@ export type CreateInput = {
   businessName: string;
   email: string;
   phone: string;
-  plan: BookingPlan;
-  /** The week chosen (Monday). Pre-booking: always week 1. Queued regular bookings: none. */
-  week: string | null;
-  /** Prepaid plan: how many cuts to pay for. */
-  cutCount: number;
-  /** Customer accepted the $55 price after pre-booking filled. */
-  acceptRegular: boolean;
   addons: { trim: boolean; blow: boolean };
   notes: string;
   agreed: boolean;
@@ -169,11 +137,16 @@ function clean(value: unknown, max = 200): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
+const isMonday = (d: unknown): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
+
 export function parseCreateInput(body: Record<string, unknown>): CreateInput {
   const addons = (body.addons ?? {}) as Record<string, unknown>;
-  const plan: BookingPlan = body.plan === "prebook" || body.plan === "prepaid" ? body.plan : "one-time";
+  const weeksRaw = Array.isArray(body.weeks) ? body.weeks : Array.isArray(body.dates) ? body.dates : [];
   return {
     customerType: body.customerType === "business" ? "business" : "residential",
+    prepaidCount: Math.max(1, Math.min(24, Math.floor(Number(body.prepaidCount) || 1))),
+    acceptRegularPrice: body.acceptRegularPrice === true,
+    weeks: [...new Set(weeksRaw.filter(isMonday).map((d) => weekStart(d)))],
     houseNumber: clean(body.houseNumber, 40),
     zoneId: clean(body.zoneId, 40),
     area: clean(body.area, 80),
@@ -189,14 +162,16 @@ export function parseCreateInput(body: Record<string, unknown>): CreateInput {
     businessName: clean(body.businessName, 120),
     email: clean(body.email, 160).toLowerCase(),
     phone: clean(body.phone, 40),
-    plan,
-    week: typeof body.week === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.week) ? body.week : null,
-    cutCount: typeof body.cutCount === "number" && Number.isFinite(body.cutCount) ? Math.floor(body.cutCount) : 1,
-    acceptRegular: body.acceptRegular === true,
     addons: { trim: addons.trim === true, blow: addons.blow === true },
     notes: clean(body.notes, 800),
     agreed: body.agreed === true,
   };
+}
+
+/** Which kind of booking this is right now, from the season mode and who's booking. */
+export function kindFor(mode: Mode, customerType: CustomerType): BookingKind {
+  if (customerType === "business") return mode === "waitlist" ? "waitlist" : "business";
+  return mode === "prebook" ? "prebook" : mode === "waitlist" ? "waitlist" : "regular";
 }
 
 export async function createBooking(input: CreateInput, now = new Date()): Promise<Booking> {
@@ -213,46 +188,42 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
 
   return withLock(async () => {
     const { settings, bookings, locks } = await loadAll();
-    const ctx: PlanContext = { settings, bookings, locks };
-    const today = todayInSask(now);
-    const tomorrow = addDays(today, 1);
     if (!settings.bookingOpen) throw new BookingError("Online booking is paused right now. Please email us.");
-
     const zone = settings.zones.find((z) => z.id === input.zoneId) ?? zoneAt(settings.zones, [input.lat!, input.lng!]);
     if (!zone) throw new BookingError("Please choose the colour zone for your area.", "zoneId");
 
+    const mode = seasonMode(settings, bookings, !settings.regularSeasonOpen && week1IsFull(settings, bookings, locks, now));
+    const kind = kindFor(mode, input.customerType);
     const mine = bookings.filter((b) => ACTIVE.includes(b.status) && b.houseNumber === houseNumber);
-    const w1 = firstWeek(settings);
+
     let weeks: string[] = [];
-    let queued = false;
-    const plan = input.plan;
-    let cutCount = plan === "prebook" ? 2 : plan === "one-time" ? 1 : input.cutCount;
-
-    if (plan === "prebook") {
-      if (mine.some((b) => b.plan === "prebook")) throw new BookingError(`House #${input.houseNumber.replace(/^#/, "")} is already pre-booked.`, "houseNumber");
-      if (!prebookOpen(settings, bookings, today))
-        throw new BookingError(`Pre-booking is full. Cuts are now ${money(cutPrice(input.customerType, "one-time", settings))}.`, "prebookFull");
-      weeks = [w1];
+    if (kind === "prebook") {
+      if (mine.some((b) => b.kind === "prebook")) throw new BookingError(`House #${input.houseNumber.replace(/^#/, "")} has already pre-booked.`, "houseNumber");
+      weeks = [week1(settings)];
+    } else if (kind === "waitlist") {
+      if (!input.acceptRegularPrice) throw new BookingError(`Pre-booking is full. Cuts are now $${settings.prices.regularResidential}. Please confirm you want to continue.`, "acceptRegularPrice");
+      weeks = [];
     } else {
-      if (plan === "prepaid" && (cutCount < 2 || cutCount > settings.maxCutsPerBooking))
-        throw new BookingError(`Choose between 2 and ${settings.maxCutsPerBooking} prepaid cuts.`, "cutCount");
-      if (!settings.regularOpen) {
-        if (prebookOpen(settings, bookings, today)) throw new BookingError("Pre-booking is still open. Please choose the pre-booking option.", "plan");
-        if (!input.acceptRegular) throw new BookingError(`Pre-booking is full. Please confirm you want to book at the regular price.`, "prebookFull");
-        queued = true; // routed from week 2 once the regular season opens
-      } else {
-        const open = regularWeeks(settings, today);
-        if (!input.week || !open.includes(input.week)) throw new BookingError("Please choose a week.", "week");
-        if (mine.some((b) => b.cuts.some((c) => weekStart(c.date) === input.week)))
-          throw new BookingError(`House #${input.houseNumber.replace(/^#/, "")} is already booked that week. Please pick another week.`, "week");
-        if (!weekHasRoom(ctx, input.week, zone.id, input.lat!, input.lng!, tomorrow))
-          throw new BookingError(`The week of ${weekLabel(input.week)} just filled up. Please pick another week.`, "week");
-        weeks = [input.week];
-      }
+      weeks = kind === "regular" ? input.weeks.slice(0, 1) : input.weeks.slice(0, settings.maxCutsPerBooking);
+      if (!weeks.length) throw new BookingError("Please choose a week.", "weeks");
+      const allowed = new Set(openWeeks(settings, bookings, "regular", now));
+      const closed = weeks.filter((w) => !allowed.has(w));
+      if (closed.length) throw new BookingError(`The week of ${closed.map(weekLabel).join(", ")} is full or no longer open. Please pick another week.`, "weeks");
     }
-    cutCount = Math.max(cutCount, weeks.length);
+    if (weeks.length) {
+      const taken = new Set(mine.flatMap((b) => b.cuts.filter((c) => c.date).map((c) => weekStart(c.date))));
+      const dupes = weeks.filter((w) => taken.has(w));
+      if (dupes.length) throw new BookingError(`House #${input.houseNumber.replace(/^#/, "")} is already booked the week of ${dupes.map(weekLabel).join(", ")}.`, "weeks");
+      const load = weekLoad(bookings);
+      const capped = weeks.filter((w) => (load[w] ?? 0) >= settings.weeklyCap);
+      if (capped.length) throw new BookingError(`The week of ${capped.map(weekLabel).join(", ")} just filled up. Please pick another week.`, "weeks");
+      const noFit = weeksThatDontFit({ settings, bookings, locks, now }, zone, input.lat, input.lng, weeks);
+      if (noFit.length && kind === "prebook")
+        throw new BookingError(`Week 1 just filled up, so pre-booking is closed. Cuts are now $${settings.prices.regularResidential}. Please go back and continue at the new price.`, "acceptRegularPrice");
+      if (noFit.length) throw new BookingError(`The week of ${noFit.map(weekLabel).join(", ")} just filled up. Please pick another week.`, "weeks");
+    }
 
-    const quote = buildQuote({ customerType: input.customerType, plan, weeks, cutCount, addons: input.addons }, settings);
+    const q = quote({ kind, customerType: input.customerType, weeks, prepaidCount: kind === "regular" ? input.prepaidCount : 1, addons: input.addons }, settings);
     const nowIso = now.toISOString();
     const booking: Booking = {
       code: makeCode(new Set(bookings.map((b) => b.code))),
@@ -260,7 +231,9 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
       updatedAt: nowIso,
       status: "pending",
       holdExpiresAt: new Date(now.getTime() + settings.holdHours * 3600_000).toISOString(),
-      phase: plan === "prebook" ? "prebook" : "regular",
+      phase: kind === "prebook" ? "prebook" : "regular",
+      kind,
+      loyalty: q.loyalty,
       customerType: input.customerType,
       houseNumber,
       houseNumberDisplay: input.houseNumber.replace(/^#\s*/, ""),
@@ -279,14 +252,8 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
       email: input.email,
       phone: input.phone,
       addons: input.addons,
-      cuts: quote.cuts,
-      plan,
-      credits: quote.credits,
-      creditValue: quote.creditValue,
-      prebooked: plan === "prebook",
-      loyalty: plan === "prepaid",
-      queued,
-      total: quote.total,
+      cuts: q.cuts,
+      total: q.total,
       workerId: "ray",
       notes: input.notes,
       adminNotes: "",
@@ -296,12 +263,9 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
         {
           at: nowIso,
           event:
-            (plan === "prebook"
-              ? `Pre-booking created: week of ${weekLabel(w1, { year: true })} plus 1 prepaid cut.`
-              : queued
-                ? `Booked at the regular price after pre-booking filled: ${quote.cutCount} cut(s), to be scheduled from week 2 when the regular season opens.`
-                : `Booked: week of ${weekLabel(weeks[0], { year: true })}${quote.credits ? ` plus ${quote.credits} prepaid cut(s)` : ""}.`) +
-            ` Waiting for e-transfer of ${money(quote.total)} (hold ${settings.holdHours} hours).`,
+            kind === "waitlist"
+              ? `Booking created after pre-booking filled ($${q.total}, week 2 or later). Waiting for e-transfer (hold ${settings.holdHours} hours).`
+              : `Booking created. Waiting for e-transfer of $${q.total} (hold ${settings.holdHours} hours).`,
         },
       ],
     };
@@ -310,84 +274,53 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
   });
 }
 
-/** Put a prepaid cut into a week the customer picked. */
-export async function scheduleCredit(code: string, week: string, by: "customer" | "owner", now = new Date()): Promise<Booking> {
+/** A customer picks the week for one of their prepaid cuts (from their booking page). */
+export async function scheduleCredit(code: string, cutIndex: number, week: string, now = new Date()): Promise<Booking> {
   return withLock(async () => {
     const { settings, bookings, locks } = await loadAll();
     const b = bookings.find((x) => x.code === code);
     if (!b) throw new BookingError("Booking not found.");
-    const today = todayInSask(now);
-    if (b.status !== "confirmed") throw new BookingError("This booking isn't paid yet.");
-    if (!(b.credits ?? 0)) throw new BookingError("There are no prepaid cuts left on this booking.");
-    if (!settings.regularOpen) throw new BookingError("The regular season isn't open yet. We'll email you as soon as you can pick your week.");
-    if (!regularWeeks(settings, today).includes(week)) throw new BookingError("Please choose a week.", "week");
-    const sameHouse = bookings.filter((x) => ACTIVE.includes(x.status) && x.houseNumber === b.houseNumber);
-    if (sameHouse.some((x) => x.cuts.some((c) => weekStart(c.date) === week))) throw new BookingError("This home already has a cut booked that week.", "week");
+    if (b.status !== "confirmed") throw new BookingError("You can pick weeks for prepaid cuts once your payment is confirmed.");
+    const c = b.cuts[cutIndex];
+    if (!c || c.date || !c.prepaid) throw new BookingError("That cut is already booked.");
+    const monday = weekStart(week);
+    const purpose = b.kind === "prebook" ? "credit-prebook" : "credit";
+    if (!openWeeks(settings, bookings, purpose, now).includes(monday)) throw new BookingError("That week is full or not open. Please pick another week.");
+    if (b.cuts.some((x) => x.date && weekStart(x.date) === monday)) throw new BookingError("You already have a cut that week.");
     const zone = settings.zones.find((z) => z.id === b.zoneId);
-    const centre = zone ? zoneCentre(zone) : ([53.7, -109.95] as [number, number]);
-    if (!weekHasRoom({ settings, bookings, locks }, week, b.zoneId, b.lat ?? centre[0], b.lng ?? centre[1], addDays(today, 1)))
-      throw new BookingError(`The week of ${weekLabel(week)} is full. Please pick another week.`, "week");
-    const left = (b.credits ?? 0) - 1;
-    const updated: Booking = {
-      ...b,
-      cuts: [...b.cuts, prepaidCut(week, b, settings)].sort((x, y) => x.date.localeCompare(y.date)),
-      credits: left,
-      updatedAt: now.toISOString(),
-      history: [...b.history, { at: now.toISOString(), event: `Prepaid cut booked for the week of ${weekLabel(week, { year: true })} (by ${by}). ${left} prepaid cut(s) left.` }],
-    };
-    await saveBooking(updated);
-    return updated;
+    if (zone && weeksThatDontFit({ settings, bookings, locks, now }, zone, b.lat, b.lng, [monday]).length) throw new BookingError("That week just filled up. Please pick another week.");
+    const cuts = b.cuts.map((x, i) => (i === cutIndex ? { ...x, date: monday } : x));
+    const next: Booking = { ...b, cuts, updatedAt: now.toISOString(), history: [...b.history, { at: now.toISOString(), event: `Prepaid cut booked for the week of ${weekLabel(monday)}.` }] };
+    await saveBooking(next);
+    return next;
   });
 }
 
-/** First regular week (from week 2, not past) that still has room for this home. */
-export function firstOpenWeekFor(b: Booking, ctx: PlanContext, today: string): string | null {
-  const zone = ctx.settings.zones.find((z) => z.id === b.zoneId);
-  const centre = zone ? zoneCentre(zone) : ([53.7, -109.95] as [number, number]);
-  for (const w of regularWeeks(ctx.settings, today)) {
-    if (b.cuts.some((c) => weekStart(c.date) === w)) continue;
-    if (weekHasRoom(ctx, w, b.zoneId, b.lat ?? centre[0], b.lng ?? centre[1], addDays(today, 1))) return w;
-  }
-  return null;
-}
-
-/** A paid queued booking gets its first cut put into the first regular week with room. Returns the updated booking, or null. */
-export function placeQueued(b: Booking, ctx: PlanContext, now = new Date()): Booking | null {
-  if (!b.queued || b.status !== "confirmed" || !(b.credits ?? 0) || !ctx.settings.regularOpen) return null;
-  const week = firstOpenWeekFor(b, ctx, todayInSask(now));
-  if (!week) return null;
-  const left = (b.credits ?? 0) - 1;
-  return {
-    ...b,
-    queued: false,
-    cuts: [...b.cuts, prepaidCut(week, b, ctx.settings)],
-    credits: left,
-    updatedAt: now.toISOString(),
-    history: [...b.history, { at: now.toISOString(), event: `Regular season opened: first cut booked for the week of ${weekLabel(week, { year: true })}. ${left} prepaid cut(s) left.` }],
-  };
-}
-
-/** Owner opens the regular season: $55 weeks go on sale, and paid customers who booked after pre-booking filled get their first week. */
-export async function openRegularSeason(now = new Date()): Promise<{ placed: Booking[]; notPlaced: Booking[] }> {
+/** Ray opens the regular season: waitlisted paid customers go into week 2 onward, earliest paid first. */
+export async function openRegularSeason(now = new Date()) {
   return withLock(async () => {
     const { settings, bookings, locks } = await loadAll();
-    const next: Settings = { ...settings, regularOpen: true, regularOpenedAt: settings.regularOpenedAt ?? now.toISOString() };
-    await saveSettings(next);
-    const list = [...bookings];
-    const placed: Booking[] = [];
-    const notPlaced: Booking[] = [];
-    for (const b of [...list].filter((x) => x.queued && x.status === "confirmed").sort((x, y) => x.createdAt.localeCompare(y.createdAt))) {
-      const ctx: PlanContext = { settings: next, bookings: list, locks };
-      const u = placeQueued(b, ctx, now);
-      if (!u) {
-        notPlaced.push(b);
+    const waiting = bookings
+      .filter((b) => b.kind === "waitlist" && ACTIVE.includes(b.status) && b.cuts.some((c) => !c.date))
+      .sort((a, b) => (a.paidAt ?? a.createdAt).localeCompare(b.paidAt ?? b.createdAt));
+    const placed: { code: string; week: string }[] = [];
+    const unplaced: string[] = [];
+    let current = [...bookings];
+    for (const b of waiting) {
+      const zone = settings.zones.find((z) => z.id === b.zoneId);
+      const weeks = openWeeks(settings, current, "regular", now);
+      const week = weeks.find((w) => !zone || !weeksThatDontFit({ settings, bookings: current, locks, now }, zone, b.lat, b.lng, [w]).length);
+      if (!week) {
+        unplaced.push(b.code);
         continue;
       }
-      await saveBooking(u);
-      list[list.findIndex((x) => x.code === b.code)] = u;
-      placed.push(u);
+      const cuts = b.cuts.map((c) => (!c.date ? { ...c, date: week } : c));
+      const next: Booking = { ...b, cuts, updatedAt: now.toISOString(), history: [...b.history, { at: now.toISOString(), event: `Regular season opened: placed in the week of ${weekLabel(week)}.` }] };
+      await saveBooking(next);
+      current = current.map((x) => (x.code === b.code ? next : x));
+      placed.push({ code: b.code, week });
     }
-    return { placed, notPlaced };
+    return { placed, unplaced, today: todayInSask(now) };
   });
 }
 

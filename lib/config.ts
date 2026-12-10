@@ -41,16 +41,17 @@ export type Settings = {
   operatingDays: number[];
   /** Maximum cuts that can be booked on any one day. */
   dailyCapacity: number;
-  /** Pre-booking limit: number of homes that can pre-book week 1 at $40. */
+  /** Pre-booking closes when this many homes have pre-booked week 1. */
   homeCap: number;
+  /** Most homes in one week (Monday to Friday). */
+  weeklyCap: number;
+  /** Ray opens the regular season ($55 cuts, weeks 2+) from the dashboard. */
+  regularSeasonOpen: boolean;
   /** How long an unpaid booking holds its spot. */
   holdHours: number;
   maxCutsPerBooking: number;
   etransferEmail: string;
   bookingOpen: boolean;
-  /** Regular season ($55 weeks after week 1) is open for booking. Only the owner opens it. */
-  regularOpen: boolean;
-  regularOpenedAt: string | null;
   prices: {
     prebookResidentialFirst: number; // first cuts per house number before opening day
     prebookResidentialFirstCount: number; // how many cuts get the first-cut price
@@ -88,12 +89,12 @@ export const DEFAULT_SETTINGS: Settings = {
   lockTime: "06:00",
   homeBase: [53.645, -109.957], // Sesame Street area - set the exact spot in Settings
   homeCap: 100,
+  weeklyCap: 100,
+  regularSeasonOpen: false,
   holdHours: 6,
   maxCutsPerBooking: 24,
   etransferEmail: "ASRANproperty@hotmail.com",
   bookingOpen: true,
-  regularOpen: false,
-  regularOpenedAt: null,
   prices: {
     prebookResidentialFirst: 40,
     prebookResidentialFirstCount: 2,

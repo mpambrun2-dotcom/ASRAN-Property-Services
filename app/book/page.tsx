@@ -6,11 +6,11 @@ import { loadAll, publicAvailability } from "@/lib/bookings";
 import { money } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Book your 2027 lawn cuts" };
+export const metadata: Metadata = { title: "Pre-book your 2027 lawn cuts" };
 
 export default async function BookPage() {
   const { settings, bookings, locks } = await loadAll();
-  const a = publicAvailability(settings, bookings, locks, { weeks: true });
+  const a = publicAvailability(settings, bookings, locks);
   const p = a.prices;
   return (
     <>
@@ -19,15 +19,15 @@ export default async function BookPage() {
         <div className="book-top">
           <div className="wrap">
             <div>
-              <h1>{a.prebook.open ? `Pre-book your ${a.seasonYear} cuts` : `Book your ${a.seasonYear} cuts`}</h1>
+              <h1>{a.mode === "prebook" ? `Pre-book your ${a.seasonYear} cuts` : `Book your ${a.seasonYear} cuts`}</h1>
               <p>
-                {a.prebook.open
-                  ? `The first ${a.homeCap} homes get 2 cuts for ${money(p.prebookResidentialFirst * 2)}: the opening week (${a.prebook.label}) plus one prepaid cut.`
-                  : `Cuts are now ${money(p.regularResidential)} each for homes and ${money(p.regularBusiness)} for businesses.`}
+                {a.mode === "prebook"
+                  ? `The first ${a.homeCap} homes pay ${money(p.prebookResidentialFirst * p.prebookResidentialFirstCount)} for their first ${p.prebookResidentialFirstCount} cuts (${money(p.prebookResidentialFirst)} each). Businesses pay ${money(p.regularBusiness)} a cut.`
+                  : `Pre-booking is full. Cuts are now ${money(p.regularResidential)} for homes and ${money(p.regularBusiness)} for businesses.`}
               </p>
             </div>
-            <span className={`badge ${a.prebook.open ? (a.homesLeft > 10 ? "green" : "amber") : "blue"}`}>
-              {a.prebook.open ? `${a.homesLeft} of ${a.homeCap} pre-booking spots left` : a.regularOpen ? "Regular season open" : "Pre-booking full - booking from week 2"}
+            <span className={`badge ${a.mode !== "prebook" ? "amber" : a.homesLeft > 10 ? "green" : "amber"}`}>
+              {a.mode === "prebook" ? `${a.homesLeft} of ${a.homeCap} pre-booking spots left` : a.mode === "waitlist" ? "Booking for week 2 onward" : "Regular season open"}
             </span>
           </div>
         </div>

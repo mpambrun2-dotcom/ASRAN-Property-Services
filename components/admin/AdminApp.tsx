@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { WORKERS, type Settings } from "@/lib/config";
-import { addDays, formatISO, money, parseDate, prettyDate, prettyDateTime, todayInSask, weekday, weekLabel } from "@/lib/pricing";
-import type { Alert } from "@/lib/store";
+import { addDays, formatISO, money, parseDate, prettyDate, prettyDateTime, todayInSask, weekday } from "@/lib/pricing";
 import type { Booking, BookedCut } from "@/lib/types";
 import { ZonesEditor } from "./ZonesEditor";
 import dynamic from "next/dynamic";
@@ -40,32 +39,6 @@ export function AdminApp() {
   const [tab, setTab] = useState<Tab>("overview");
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [focus, setFocus] = useState<string | null>(null);
-  const [alerts, setAlerts] = useState<Alert[]>([]);
-
-  const loadAlerts = useCallback(async (refresh = false) => {
-    const res = await fetch(`/api/admin/alerts${refresh ? "?refresh=1" : ""}`, { cache: "no-store" });
-    if (!res.ok) return;
-    const json = (await res.json()) as { alerts: Alert[] };
-    setAlerts(json.alerts);
-    // Show the count on the app icon (Android/desktop).
-    try {
-      const n = json.alerts.filter((a) => a.kind !== "info").length;
-      const nav = navigator as Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
-      if (n) await nav.setAppBadge?.(n);
-      else await nav.clearAppBadge?.();
-    } catch {
-      /* not supported */
-    }
-  }, []);
-
-  useEffect(() => {
-    loadAlerts(true);
-    const t = setInterval(() => loadAlerts(false), 60_000);
-    // Open on the routes tab when a notification was tapped.
-    if (new URLSearchParams(window.location.search).get("tab") === "routes") setTab("routes");
-    return () => clearInterval(t);
-  }, [loadAlerts]);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/admin/bookings", { cache: "no-store" });
@@ -118,32 +91,12 @@ export function AdminApp() {
           )}
           {data && !data.emailReady && <div className="banner info">Email isn't set up on this copy of the site, so confirmation emails won't send.</div>}
           {error && <div className="banner warn">{error}</div>}
-          <AlertsBar
-            alerts={alerts}
-            onReview={(d) => {
-              setFocus(d);
-              setTab("routes");
-            }}
-            onDismiss={async (id) => {
-              await fetch("/api/admin/alerts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
-              loadAlerts(false);
-            }}
-          />
-          <PhoneAlerts />
           {!data ? (
             <p>Loading...</p>
           ) : tab === "overview" ? (
-            <Overview data={data} onOpen={setOpen} onConfirm={(c) => act(c, { type: "confirm" })} onSeason={load} />
+            <Overview data={data} onOpen={setOpen} onConfirm={(c) => act(c, { type: "confirm" })} />
           ) : tab === "routes" ? (
-            <RoutesView
-              key={focus ?? "routes"}
-              zones={data.settings.zones}
-              focus={focus}
-              onChanged={() => {
-                load();
-                loadAlerts(false);
-              }}
-            />
+            <RoutesView zones={data.settings.zones} />
           ) : tab === "calendar" ? (
             <CalendarView data={data} onOpen={setOpen} />
           ) : tab === "bookings" ? (
@@ -162,198 +115,56 @@ export function AdminApp() {
   );
 }
 
-/* ---------------- Alerts ---------------- */
-
-function AlertsBar({ alerts, onReview, onDismiss }: { alerts: Alert[]; onReview: (date: string | null) => void; onDismiss: (id: string) => void }) {
-  if (!alerts.length) return null;
-  return (
-    <div style={{ marginBottom: 18 }}>
-      {alerts.map((a) => (
-        <div key={a.id} className={`alert-card${a.kind === "info" ? " info" : ""}`} role="alert">
-          <div>
-            <b>
-              {a.kind === "info" ? "" : "⚠️ "}
-              {a.title}
-            </b>
-            <p>{a.body}</p>
-          </div>
-          <div className="toolbar">
-            {a.kind !== "overflow" && a.date && (
-              <button className="btn btn-gold btn-sm" onClick={() => onReview(a.date)}>
-                {a.kind === "info" ? "View" : "Review & confirm"}
-              </button>
-            )}
-            {a.kind === "overflow" && (
-              <button className="btn btn-gold btn-sm" onClick={() => onReview(a.date)}>
-                View week
-              </button>
-            )}
-            {a.kind === "info" && (
-              <button className="btn btn-line btn-sm" onClick={() => onDismiss(a.id)}>
-                Dismiss
-              </button>
-            )}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function urlB64ToUint8Array(base64: string) {
-  const padding = "=".repeat((4 - (base64.length % 4)) % 4);
-  const raw = atob((base64 + padding).replace(/-/g, "+").replace(/_/g, "/"));
-  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
-}
-
-/** Turn on phone notifications for this device. */
-function PhoneAlerts() {
-  const [state, setState] = useState<"checking" | "on" | "off" | "unsupported" | "blocked">("checking");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    (async () => {
-      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return setState("unsupported");
-      if (Notification.permission === "denied") return setState("blocked");
-      const reg = await navigator.serviceWorker.register("/owner-sw.js", { scope: "/admin" });
-      const sub = await reg.pushManager.getSubscription();
-      setState(sub && Notification.permission === "granted" ? "on" : "off");
-      // Keep the server's copy fresh.
-      if (sub) fetch("/api/admin/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subscription: sub.toJSON() }) });
-    })().catch(() => setState("unsupported"));
-  }, []);
-  async function turnOn() {
-    setBusy(true);
-    try {
-      const { publicKey } = (await (await fetch("/api/admin/push")).json()) as { publicKey: string | null };
-      if (!publicKey) {
-        alert("Phone alerts aren't set up on the server yet.");
-        return;
-      }
-      const perm = await Notification.requestPermission();
-      if (perm !== "granted") return setState(perm === "denied" ? "blocked" : "off");
-      const reg = await navigator.serviceWorker.register("/owner-sw.js", { scope: "/admin" });
-      await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(publicKey) });
-      await fetch("/api/admin/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subscription: sub.toJSON() }) });
-      await fetch("/api/admin/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ test: true }) });
-      setState("on");
-    } catch {
-      alert("Couldn't turn on phone alerts on this device.");
-    } finally {
-      setBusy(false);
-    }
-  }
-  if (state === "on" || state === "checking" || state === "unsupported") return null;
-  return (
-    <div className="banner info" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-      <span>
-        <b>Turn on phone alerts</b> so you&apos;re notified the moment a day is fully booked and needs your confirmation.
-        {state === "blocked" && " Notifications are blocked for this site. Allow them in your phone's settings for ASRAN Owner, then come back."}
-      </span>
-      {state === "off" && (
-        <button className="btn btn-gold btn-sm" disabled={busy} onClick={turnOn}>
-          {busy ? "Turning on..." : "Turn on alerts"}
-        </button>
-      )}
-    </div>
-  );
-}
-
-function CreditBox({ b, settings, act }: { b: Booking; settings: Settings; act: (code: string, a: Record<string, unknown>) => Promise<void> }) {
-  const [week, setWeek] = useState("");
-  const weeks: string[] = [];
-  const first = (() => {
-    const d = parseDate(settings.calendarStart).getUTCDay();
-    return addDays(settings.calendarStart, d === 0 ? -6 : 1 - d);
-  })();
-  for (let w = addDays(first, 7); w <= settings.calendarEnd; w = addDays(w, 7)) if (addDays(w, 4) > todayInSask() && !b.cuts.some((c) => c.date === w)) weeks.push(w);
-  return (
-    <div className="callout" style={{ marginTop: 16 }}>
-      <b>
-        {b.credits} prepaid cut{b.credits === 1 ? "" : "s"} not booked yet
-      </b>
-      {b.queued && <p className="note" style={{ margin: "6px 0 0" }}>On the week 2 list. The first cut is booked automatically when you open the regular season.</p>}
-      {b.status === "confirmed" && settings.regularOpen && !b.queued ? (
-        <div className="toolbar" style={{ marginTop: 10 }}>
-          <select value={week} onChange={(e) => setWeek(e.target.value)}>
-            <option value="">Book one for the customer...</option>
-            {weeks.map((w) => (
-              <option key={w} value={w}>
-                Week of {weekLabel(w)}
-              </option>
-            ))}
-          </select>
-          <button className="btn btn-dark btn-sm" disabled={!week} onClick={() => act(b.code, { type: "scheduleCredit", week }).then(() => setWeek(""))}>
-            Book week
-          </button>
-        </div>
-      ) : (
-        !b.queued && <p className="note" style={{ margin: "6px 0 0" }}>{b.status !== "confirmed" ? "Can be booked once payment is confirmed." : "Can be booked once the regular season is open."}</p>
-      )}
-    </div>
-  );
-}
-
 /* ---------------- Overview ---------------- */
 
-function Overview({ data, onOpen, onConfirm, onSeason }: { data: Data; onOpen: (c: string) => void; onConfirm: (c: string) => void; onSeason: () => void }) {
+function Overview({ data, onOpen, onConfirm }: { data: Data; onOpen: (c: string) => void; onConfirm: (c: string) => void }) {
   const { bookings, settings } = data;
   const active = bookings.filter((b) => b.status === "pending" || b.status === "confirmed");
-  const homes = new Set(active.filter((b) => b.plan === "prebook").map((b) => b.houseNumber)).size;
-  const listed = bookings.filter((b) => b.queued && (b.status === "pending" || b.status === "confirmed"));
-  const credits = bookings.filter((b) => b.status === "confirmed").reduce((n, b) => n + (b.credits ?? 0), 0);
-  const [opening, setOpening] = useState(false);
-  async function openSeason() {
-    if (
-      !confirm(
-        `Open the regular season?\n\nWeeks after the opening week go on sale at ${money(settings.prices.regularResidential)} a cut, and the booking page shows that cuts are now ${money(settings.prices.regularResidential)}.\n\n${listed.filter((b) => b.status === "confirmed").length} paid customer(s) on the week 2 list get their first week booked and emailed.\n\nThis can't be undone from here.`,
-      )
-    )
-      return;
-    setOpening(true);
-    const res = await fetch("/api/admin/season", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ open: true }) });
-    const json = await res.json().catch(() => ({}));
-    setOpening(false);
-    alert(res.ok ? `Regular season is open. ${json.placed} customer(s) from the list got their first week.${json.notPlaced?.length ? ` ${json.notPlaced.length} couldn't be fitted - check them in Bookings.` : ""}` : json.error ?? "That didn't work.");
-    onSeason();
-  }
+  const homes = new Set(active.map((b) => b.houseNumber)).size;
   const pending = bookings.filter((b) => b.status === "pending").sort((a, b) => (a.holdExpiresAt ?? "").localeCompare(b.holdExpiresAt ?? ""));
   const confirmed = bookings.filter((b) => b.status === "confirmed");
   const collected = confirmed.reduce((s, b) => s + b.total, 0);
   const cuts = confirmed.reduce((s, b) => s + b.cuts.length, 0);
+  const waitlist = bookings.filter((b) => b.kind === "waitlist" && b.status === "confirmed" && b.cuts.some((c) => !c.date));
+  const prebooked = active.filter((b) => b.kind === "prebook").length;
+  const [seasonMsg, setSeasonMsg] = useState<string | null>(null);
+  async function openSeason() {
+    if (!confirm(`Open the regular season? The booking page switches to ${money(settings.prices.regularResidential)} cuts for week 2 onward, and the ${waitlist.length} paid waitlist customers are placed into weeks now.`)) return;
+    const res = await fetch("/api/admin/season", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ open: true }) });
+    const d = (await res.json()) as { placed?: unknown[]; unplaced?: unknown[]; error?: string };
+    setSeasonMsg(res.ok ? `Regular season is open. ${d.placed?.length ?? 0} waitlist customers placed${d.unplaced?.length ? `, ${d.unplaced.length} couldn't fit yet` : ""}. Reload to see it.` : d.error ?? "That didn't work.");
+  }
 
   return (
     <>
-      <div className="season-card">
-        {settings.regularOpen ? (
-          <>
-            <h2>Regular season is open</h2>
-            <p className="note" style={{ margin: 0 }}>
-              Opened {settings.regularOpenedAt ? prettyDateTime(settings.regularOpenedAt) : ""}. Customers book weeks at {money(settings.prices.regularResidential)} a cut.
-            </p>
-          </>
-        ) : (
-          <>
-            <h2>
-              Pre-booking: {homes} of {settings.homeCap} homes
-            </h2>
-            <p className="note" style={{ margin: "0 0 10px" }}>
-              {homes >= settings.homeCap
-                ? `Pre-booking is full. New customers can book at ${money(settings.prices.regularResidential)} and wait on the week 2 list (${listed.length} so far).`
-                : "Only the opening week is on sale. Weeks after it open when you open the regular season."}
-            </p>
-            <button className="btn btn-dark btn-sm" disabled={opening} onClick={openSeason}>
-              {opening ? "Opening..." : `Open regular season (${money(settings.prices.regularResidential)} weeks)`}
-            </button>
-          </>
+      <div className="day-alert" style={{ background: settings.regularSeasonOpen ? "#eef6ec" : undefined }}>
+        <span>
+          {settings.regularSeasonOpen ? (
+            <b>Regular season is open ({money(settings.prices.regularResidential)} cuts).</b>
+          ) : prebooked >= settings.homeCap ? (
+            <>
+              <b>Pre-booking is full ({prebooked}/{settings.homeCap}).</b> {waitlist.length} paid customers are waiting for week 2 onward.
+            </>
+          ) : (
+            <>
+              <b>
+                Pre-booking: {prebooked}/{settings.homeCap} homes.
+              </b>{" "}
+              When it fills, new customers pay {money(settings.prices.regularResidential)} and wait for week 2 until you open the regular season.
+            </>
+          )}
+        </span>
+        {!settings.regularSeasonOpen && (
+          <button className="btn btn-gold btn-sm" onClick={openSeason}>
+            Open regular season
+          </button>
         )}
       </div>
+      {seasonMsg && <p className="note" style={{ fontWeight: 700 }}>{seasonMsg}</p>}
       <div className="stats">
         <div className="stat">
-          <b>
-            {homes}/{settings.homeCap}
-          </b>
-          <span>Pre-booked homes</span>
+          <b>{homes}</b>
+          <span>Homes booked</span>
         </div>
         <div className={`stat${pending.length ? " alert" : ""}`}>
           <b>{pending.length}</b>
@@ -368,12 +179,8 @@ function Overview({ data, onOpen, onConfirm, onSeason }: { data: Data; onOpen: (
           <span>Confirmed cuts</span>
         </div>
         <div className="stat">
-          <b>{credits}</b>
-          <span>Prepaid cuts not booked yet</span>
-        </div>
-        <div className="stat">
-          <b>{listed.length}</b>
-          <span>Week 2 list</span>
+          <b>{waitlist.length}</b>
+          <span>Waitlist</span>
         </div>
       </div>
 
@@ -427,7 +234,7 @@ function Overview({ data, onOpen, onConfirm, onSeason }: { data: Data; onOpen: (
         </table>
       )}
 
-      <h2 style={{ fontSize: "1.4rem", marginTop: 30 }}>Next 7 days (confirmed routes)</h2>
+      <h2 style={{ fontSize: "1.4rem", marginTop: 30 }}>Next 7 service days</h2>
       <UpcomingDays data={data} onOpen={onOpen} />
     </>
   );
@@ -437,7 +244,7 @@ function UpcomingDays({ data, onOpen }: { data: Data; onOpen: (c: string) => voi
   const days: string[] = [];
   let d = todayInSask() < data.settings.calendarStart ? data.settings.calendarStart : todayInSask();
   for (let i = 0; i < 40 && days.length < 7; i++) {
-    if (data.settings.operatingDays.includes(weekday(d)) || cutsOn(data.bookings, d).length) days.push(d);
+    if (data.settings.operatingDays.includes(weekday(d))) days.push(d);
     d = addDays(d, 1);
   }
   return (
@@ -466,8 +273,8 @@ function UpcomingDays({ data, onOpen }: { data: Data; onOpen: (c: string) => voi
 function cutsOn(bookings: Booking[], date: string) {
   const out: { b: Booking; c: BookedCut }[] = [];
   for (const b of bookings) {
-    if (b.status !== "confirmed") continue;
-    for (const c of b.cuts) if (c.serviceDate === date) out.push({ b, c });
+    if (b.status !== "pending" && b.status !== "confirmed") continue;
+    for (const c of b.cuts) if ((c.serviceDate ?? c.date) === date) out.push({ b, c });
   }
   return out.sort((x, y) => (x.b.area + x.b.houseNumber).localeCompare(y.b.area + y.b.houseNumber, undefined, { numeric: true }));
 }
@@ -620,6 +427,7 @@ function BookingsTable({ data, onOpen }: { data: Data; onOpen: (c: string) => vo
           <option value="all">All statuses</option>
           <option value="pending">Waiting on payment</option>
           <option value="confirmed">Confirmed</option>
+          <option value="waitlist">Waitlist</option>
           <option value="expired">Expired</option>
           <option value="cancelled">Cancelled</option>
         </select>
@@ -649,9 +457,6 @@ function BookingsTable({ data, onOpen }: { data: Data; onOpen: (c: string) => vo
                 </td>
                 <td>
                   <span className={`badge ${STATUS_BADGE[b.status]}`}>{b.status}</span>
-                  {b.prebooked && <div><span className="badge green">Pre-booked</span></div>}
-                  {b.loyalty && <div><span className="badge blue">Loyalty</span></div>}
-                  {b.queued && <div><span className="badge amber">Week 2 list</span></div>}
                 </td>
                 <td>
                   #{b.houseNumberDisplay}
@@ -663,8 +468,8 @@ function BookingsTable({ data, onOpen }: { data: Data; onOpen: (c: string) => vo
                   <div className="note">{b.email}</div>
                 </td>
                 <td>
-                  {b.cuts.length} booked{(b.credits ?? 0) > 0 && ` + ${b.credits} prepaid`}
-                  <div className="note">{b.cuts[0] ? `from week of ${weekLabel(b.cuts[0].date)}` : b.queued ? "from week 2" : "-"}</div>
+                  {b.cuts.length}
+                  <div className="note">from {b.cuts[0] ? prettyDate(b.cuts[0].date) : "-"}</div>
                 </td>
                 <td>{money(b.total)}</td>
                 <td className="note">{prettyDateTime(b.createdAt)}</td>
@@ -742,7 +547,7 @@ function Drawer({ b, settings, onClose, act }: { b: Booking; settings: Settings;
           <dd>{[b.addons.trim && "Trimming", b.addons.blow && "Blowing"].filter(Boolean).join(", ") || "None"}</dd>
           <dt>Total</dt>
           <dd>
-            {money(b.total)} ({b.plan === "prebook" ? "pre-booking: 2 cuts" : b.plan === "prepaid" ? "prepaid cuts (loyalty)" : "one-time cut"})
+            {money(b.total)} ({b.phase === "prebook" ? "pre-booking pricing" : "in-season pricing"})
           </dd>
           {b.holdExpiresAt && (
             <>
@@ -779,36 +584,39 @@ function Drawer({ b, settings, onClose, act }: { b: Booking; settings: Settings;
             <button className="btn btn-dark btn-sm" onClick={() => act(b.code, { type: "confirm", paymentNote: payNote })}>
               Payment received: confirm booking
             </button>
-            {b.status === "expired" && <p className="note" style={{ margin: "8px 0 0" }}>Hold expired. Check the week still has room before confirming.</p>}
+            {b.status === "expired" && <p className="note" style={{ margin: "8px 0 0" }}>Hold expired. Check the calendar still has room on these days before confirming.</p>}
           </div>
         )}
 
         <h3>Cuts</h3>
         <table className="cuts">
           <tbody>
-            {b.cuts.map((c) => (
-              <tr key={c.date}>
+            {b.cuts.map((c, i) => (
+              <tr key={i}>
                 <td>
-                  Week of {weekLabel(c.date, { year: true })}
+                  {c.serviceDate
+                    ? prettyDate(c.serviceDate, { year: "numeric" })
+                    : c.date
+                      ? `Week of ${prettyDate(c.date, { year: "numeric" })}`
+                      : b.kind === "waitlist"
+                        ? "Waiting for week 2+"
+                        : "Prepaid, week not picked"}
                   <div className="note">
-                    {c.serviceDate ? <b>Day: {prettyDate(c.serviceDate, { weekday: "long", month: "long" })}</b> : "Day not confirmed yet"} ·{" "}
-                    {c.priceTier === "prepaid" ? "prepaid ($0)" : `${money(c.total)} · ${c.priceTier === "first" ? "pre-book deal" : c.priceTier}`}
+                    {c.prepaid ? "prepaid $0" : money(c.total)} · {c.priceTier === "first" ? "pre-book deal" : c.priceTier}
                   </div>
                 </td>
                 <td>
-                  <select value={c.status ?? "scheduled"} onChange={(e) => act(b.code, { type: "cutStatus", date: c.date, status: e.target.value })}>
+                  {c.date && <select value={c.status ?? "scheduled"} onChange={(e) => act(b.code, { type: "cutStatus", date: c.date, status: e.target.value })}>
                     <option value="scheduled">Scheduled</option>
                     <option value="done">Done</option>
                     <option value="missed">Missed</option>
                     <option value="skipped">Skipped</option>
-                  </select>
+                  </select>}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-
-        {(b.credits ?? 0) > 0 && <CreditBox b={b} settings={settings} act={act} />}
 
         <div className="field" style={{ marginTop: 18 }}>
           <label>Assigned to</label>
@@ -832,7 +640,7 @@ function Drawer({ b, settings, onClose, act }: { b: Booking; settings: Settings;
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {(b.status === "expired" || b.status === "cancelled" || b.status === "waitlist") && (
             <button className="btn btn-line btn-sm" onClick={() => act(b.code, { type: "reopen", holdHours: settings.holdHours })}>
-              Reopen with new hold
+              {b.status === "waitlist" ? "Offer spot (start payment hold)" : "Reopen with new hold"}
             </button>
           )}
           {b.status !== "cancelled" && (
@@ -886,15 +694,24 @@ function SettingsForm({ settings, onSaved }: { settings: Settings; onSaved: () =
       <p className="note">Changes apply to the website immediately. Prices only affect new bookings. Paid bookings keep their price.</p>
       <div className="settings-grid">
         <div className="field">
-          <label>Season starts (opening week)</label>
+          <label>Opening day</label>
+          <input type="date" value={s.openingDay ?? ""} onChange={(e) => setS({ ...s, openingDay: e.target.value || null })} />
+          <div className="hint">At {s.openingTime} that day, pre-booking prices end automatically. Leave blank until it's decided.</div>
+        </div>
+        <div className="field">
+          <label>Price switch time (Saskatchewan time)</label>
+          <input type="time" value={s.openingTime} onChange={(e) => setS({ ...s, openingTime: e.target.value })} />
+        </div>
+        <div className="field">
+          <label>Calendar opens (first bookable day)</label>
           <input type="date" value={s.calendarStart} onChange={(e) => setS({ ...s, calendarStart: e.target.value })} />
         </div>
         <div className="field">
-          <label>Season ends (last work day)</label>
+          <label>Calendar closes (last bookable day)</label>
           <input type="date" value={s.calendarEnd} onChange={(e) => setS({ ...s, calendarEnd: e.target.value })} />
         </div>
         <div className="field">
-          <label>Pre-booking limit (homes)</label>
+          <label>Season home limit</label>
           <input type="number" min={1} value={s.homeCap} onChange={num("homeCap")} />
         </div>
         <div className="field">
@@ -944,19 +761,27 @@ function SettingsForm({ settings, onSaved }: { settings: Settings; onSaved: () =
       <h3 style={{ marginTop: 10 }}>Prices</h3>
       <div className="settings-grid">
         <div className="field">
-          <label>Pre-booking · homes · per cut ($, 2 cuts)</label>
+          <label>Pre-book · homes · first cuts ($)</label>
           <input type="number" min={0} value={s.prices.prebookResidentialFirst} onChange={price("prebookResidentialFirst")} />
         </div>
         <div className="field">
-          <label>Pre-booking · business · per cut ($, 2 cuts)</label>
+          <label>How many first cuts get that price</label>
+          <input type="number" min={0} value={s.prices.prebookResidentialFirstCount} onChange={price("prebookResidentialFirstCount")} />
+        </div>
+        <div className="field">
+          <label>Pre-book · homes · extra cuts ($)</label>
+          <input type="number" min={0} value={s.prices.prebookResidentialAfter} onChange={price("prebookResidentialAfter")} />
+        </div>
+        <div className="field">
+          <label>Pre-book · business ($)</label>
           <input type="number" min={0} value={s.prices.prebookBusiness} onChange={price("prebookBusiness")} />
         </div>
         <div className="field">
-          <label>Regular season · homes · per cut ($)</label>
+          <label>In-season · homes ($)</label>
           <input type="number" min={0} value={s.prices.regularResidential} onChange={price("regularResidential")} />
         </div>
         <div className="field">
-          <label>Regular season · business · per cut ($)</label>
+          <label>In-season · business ($)</label>
           <input type="number" min={0} value={s.prices.regularBusiness} onChange={price("regularBusiness")} />
         </div>
         <div className="field">
