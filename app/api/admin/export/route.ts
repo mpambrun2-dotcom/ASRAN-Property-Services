@@ -14,9 +14,8 @@ export async function GET(request: Request) {
   for (const b of bookings) {
     if (b.status === "cancelled" || b.status === "expired") continue;
     for (const c of b.cuts) {
-      if (!c.date) continue;
-      if (date && (c.serviceDate ?? c.date) !== date) continue;
-      rows.push([c.serviceDate ?? `week of ${c.date}`, b.houseNumberDisplay, b.area, b.name, b.businessName, b.phone, b.email, b.customerType, b.addons.trim ? "Yes" : "", b.addons.blow ? "Yes" : "", String(c.total), c.status ?? "scheduled", b.status, b.workerId, b.directions, b.code]);
+      if (date && c.date !== date) continue;
+      rows.push([c.date, b.houseNumberDisplay, b.area, b.name, b.businessName, b.phone, b.email, b.customerType, b.addons.trim ? "Yes" : "", b.addons.blow ? "Yes" : "", String(c.total), c.status ?? "scheduled", b.status, b.workerId, b.directions, b.code]);
     }
   }
   rows.sort((a, b) => (a === rows[0] ? -1 : b === rows[0] ? 1 : (a[0] + a[2] + a[1]).localeCompare(b[0] + b[2] + b[1], undefined, { numeric: true })));

@@ -15,7 +15,11 @@ export async function PUT(request: Request) {
   if (!(await isAdmin())) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
   const body = (await request.json().catch(() => null)) as Partial<Settings> | null;
   if (!body) return NextResponse.json({ error: "Invalid settings." }, { status: 400 });
-  const next = mergeSettings({ ...(await getSettings()), ...body });
+  const current = await getSettings();
+  const next = mergeSettings({ ...current, ...body });
+  // Opening the regular season has side effects, so it only happens through /api/admin/season.
+  next.regularOpen = current.regularOpen;
+  next.regularOpenedAt = current.regularOpenedAt;
   if (next.openingDay !== null && !isDate(next.openingDay)) return NextResponse.json({ error: "Opening day must be a date." }, { status: 422 });
   if (!isDate(next.calendarStart) || !isDate(next.calendarEnd) || next.calendarStart > next.calendarEnd)
     return NextResponse.json({ error: "Check the calendar start and end dates." }, { status: 422 });

@@ -2,75 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { money, prettyDate, prettyDateTime } from "@/lib/pricing";
+import { money, prettyDate, prettyDateTime, weekLabel } from "@/lib/pricing";
 import type { PublicBooking } from "@/lib/types";
-import { weekLabel } from "@/lib/season";
-
-/** A prepaid cut without a week yet: the customer picks one. */
-function PickWeek({ code, cutIndex, paid, onBooked }: { code: string; cutIndex: number; paid: boolean; onBooked: (b: PublicBooking) => void }) {
-  const [weeks, setWeeks] = useState<{ monday: string; label: string }[] | null>(null);
-  const [week, setWeek] = useState("");
-  const [msg, setMsg] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!paid) return;
-    fetch(`/api/bookings/${code}/schedule`, { cache: "no-store" })
-      .then((r) => r.json())
-      .then((d: { weeks?: { monday: string; label: string }[] }) => setWeeks(d.weeks ?? []))
-      .catch(() => setWeeks([]));
-  }, [code, paid]);
-  if (!paid)
-    return (
-      <>
-        <b>Prepaid cut</b>
-        <div className="hint" style={{ margin: 0 }}>
-          Once your payment is confirmed, pick a week for this cut here.
-        </div>
-      </>
-    );
-  async function book() {
-    if (!week) return setMsg("Pick a week first.");
-    setBusy(true);
-    setMsg(null);
-    const res = await fetch(`/api/bookings/${code}/schedule`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cutIndex, week }) });
-    const d = (await res.json()) as { booking?: PublicBooking; error?: string };
-    setBusy(false);
-    if (d.booking) onBooked(d.booking);
-    else setMsg(d.error ?? "Couldn't book that week.");
-  }
-  return (
-    <div>
-      <b>Prepaid cut: pick your week</b>
-      {weeks === null ? (
-        <div className="hint" style={{ margin: 0 }}>
-          Loading weeks...
-        </div>
-      ) : weeks.length === 0 ? (
-        <div className="hint" style={{ margin: 0 }}>
-          No weeks are open for this cut yet. Check back after week 1.
-        </div>
-      ) : (
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
-          <label className="sr-only" htmlFor={`wk-${cutIndex}`}>
-            Week for this cut
-          </label>
-          <select id={`wk-${cutIndex}`} value={week} onChange={(e) => setWeek(e.target.value)}>
-            <option value="">Choose a week</option>
-            {weeks.map((w) => (
-              <option key={w.monday} value={w.monday}>
-                Week of {w.label}
-              </option>
-            ))}
-          </select>
-          <button type="button" className="btn btn-gold btn-sm" disabled={busy} onClick={book}>
-            {busy ? "Booking..." : "Book this week"}
-          </button>
-        </div>
-      )}
-      {msg && <div className="err">{msg}</div>}
-    </div>
-  );
-}
 
 function remaining(iso: string | null, now: number) {
   if (!iso) return null;
@@ -122,6 +55,40 @@ export function BookingStatus({ initial, isNew }: { initial: PublicBooking; isNe
     return () => clearInterval(poll);
   }, [b.code, b.status]);
 
+  const [weeks, setWeeks] = useState<{ week: string; label: string; spots: number }[] | null>(null);
+  const [pick, setPick] = useState<string>("");
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Weeks open for a prepaid cut.
+  useEffect(() => {
+    if (!b.canSchedule) return;
+    fetch(`/api/bookings/${b.code}?weeks=1`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setWeeks(d.weeks))
+      .catch(() => {});
+  }, [b.code, b.canSchedule, b.credits]);
+
+  async function bookWeek() {
+    if (!pick) return;
+    setSaving(true);
+    setMsg(null);
+    try {
+      const res = await fetch(`/api/bookings/${b.code}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "schedule", week: pick }) });
+      const d = await res.json();
+      if (!res.ok) setMsg({ ok: false, text: d.error ?? "Couldn't book that week. Please try another." });
+      else {
+        setB(d.booking);
+        setMsg({ ok: true, text: `Booked: week of ${weekLabel(pick)}. We'll email you your exact day once the route is set.` });
+        setPick("");
+      }
+    } catch {
+      setMsg({ ok: false, text: "Couldn't reach the booking system. Please try again." });
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const left = remaining(b.holdExpiresAt, now);
   const expiredNow = b.status === "pending" && left === "0:00:00";
   const status = expiredNow ? "expired" : b.status;
@@ -132,9 +99,9 @@ export function BookingStatus({ initial, isNew }: { initial: PublicBooking; isNe
         {status === "pending" && (
           <>
             <p className="kicker">
-              {isNew ? "Dates on hold" : "Waiting for payment"}
+              {isNew ? "Booking on hold" : "Waiting for payment"}
             </p>
-            <h1 style={{ fontSize: "2rem" }}>Send your e-transfer to secure your dates</h1>
+            <h1 style={{ fontSize: "2rem" }}>Send your e-transfer to secure your booking</h1>
             <div className="countdown" aria-live="off" suppressHydrationWarning>
               {left}
             </div>
@@ -147,23 +114,18 @@ export function BookingStatus({ initial, isNew }: { initial: PublicBooking; isNe
               Payment received
             </p>
             <h1 style={{ fontSize: "2rem" }}>You're booked</h1>
-            <p style={{ margin: 0 }}>Your cuts are confirmed. Thank you for supporting a local Indigenous-owned business.</p>
-          </>
-        )}
-        {status === "waitlist" && (
-          <>
-            <p className="kicker">
-              Waitlist
+            <p style={{ margin: 0 }}>
+              {b.queued
+                ? "You're on the list for week 2 onward. We'll email you your week as soon as the regular season opens."
+                : "Your cuts are confirmed. We'll email you your exact day once each week's route is set. Thank you for supporting a local Indigenous-owned business."}
             </p>
-            <h1 style={{ fontSize: "2rem" }}>You're on the waitlist</h1>
-            <p style={{ margin: 0 }}>All home spots are booked right now. Please don't send payment. We'll email you if a spot opens up.</p>
           </>
         )}
         {status === "expired" && (
           <>
             <h1 style={{ fontSize: "2rem" }}>This hold has ended</h1>
             <p>
-              We didn't receive an e-transfer within {b.holdHours} hours, so these dates were released. If you already sent payment, email us with code <b>{b.code}</b>.
+              We didn&apos;t receive an e-transfer within {b.holdHours} hours, so this spot was released. If you already sent payment, email us with code <b>{b.code}</b>.
             </p>
             <Link className="btn btn-gold" href="/book">
               Book again
@@ -213,6 +175,8 @@ export function BookingStatus({ initial, isNew }: { initial: PublicBooking; isNe
           <h2 style={{ fontSize: "1.5rem", margin: 0 }}>Booking {b.code}</h2>
           <span className="note">
             {b.customerType === "business" ? "Business" : "Home"}, house #{b.houseNumberDisplay}
+            {b.prebooked && <span className="badge green" style={{ marginLeft: 8 }}>Pre-booked</span>}
+            {b.loyalty && <span className="badge blue" style={{ marginLeft: 8 }}>Loyalty</span>}
           </span>
         </div>
         <table className="cuts" style={{ marginTop: 14 }}>
@@ -223,21 +187,10 @@ export function BookingStatus({ initial, isNew }: { initial: PublicBooking; isNe
             </tr>
           </thead>
           <tbody>
-            {b.cuts.map((c, i) => (
-              <tr key={i}>
+            {b.cuts.map((c) => (
+              <tr key={c.date}>
                 <td>
-                  {!c.date ? (
-                    b.kind === "waitlist" ? (
-                      <>
-                        <b>Week 2 or later</b>
-                        <div className="hint" style={{ margin: 0 }}>
-                          You&apos;re on the list. We place you in a week as soon as the regular season opens and email you.
-                        </div>
-                      </>
-                    ) : (
-                      <PickWeek code={b.code} cutIndex={i} paid={b.status === "confirmed"} onBooked={setB} />
-                    )
-                  ) : c.serviceDate ? (
+                  {c.serviceDate ? (
                     <>
                       <b>{prettyDate(c.serviceDate, { year: "numeric", weekday: "long", month: "long" })}</b>
                       <span className="badge green" style={{ marginLeft: 8, fontSize: "0.65rem" }}>
@@ -246,21 +199,32 @@ export function BookingStatus({ initial, isNew }: { initial: PublicBooking; isNe
                     </>
                   ) : (
                     <>
-                      Week of {weekLabel(c.date)}
+                      Week of {weekLabel(c.date, { year: true })}
                       <div className="hint" style={{ margin: 0 }}>
-                        We&apos;ll email your exact day once that day&apos;s route is set.
+                        We&apos;ll email you your exact day once that day&apos;s route is set.
                       </div>
                     </>
                   )}
-                  {c.priceTier === "first" && !c.prepaid && (
+                  {c.priceTier === "first" && (
                     <span className="badge" style={{ marginLeft: 8, fontSize: "0.65rem" }}>
                       pre-book price
                     </span>
                   )}
                 </td>
-                <td>{c.prepaid ? "Prepaid $0" : money(c.total)}</td>
+                <td>{c.priceTier === "prepaid" ? "Prepaid $0" : money(c.total)}</td>
               </tr>
             ))}
+            {b.credits > 0 && (
+              <tr>
+                <td>
+                  <b>
+                    {b.credits} prepaid cut{b.credits === 1 ? "" : "s"}
+                  </b>{" "}
+                  - {b.queued ? "scheduled from week 2 once the regular season opens" : `you pick ${b.credits === 1 ? "its week" : "their weeks"}${b.prebooked ? " (any week after the opening week)" : ""}`}
+                </td>
+                <td>Paid</td>
+              </tr>
+            )}
             <tr>
               <td>
                 <b>Total</b>
@@ -274,6 +238,45 @@ export function BookingStatus({ initial, isNew }: { initial: PublicBooking; isNe
             </tr>
           </tbody>
         </table>
+        {b.status === "confirmed" && b.credits > 0 && !b.queued && (
+          <div className="week-offer" style={{ marginTop: 18 }}>
+            <h3>Book your next prepaid cut</h3>
+            {!b.canSchedule ? (
+              <p>The weeks after the opening week aren&apos;t open yet. We&apos;ll email you as soon as you can pick your week.</p>
+            ) : !weeks ? (
+              <p>Loading weeks...</p>
+            ) : (
+              <>
+                <p>It&apos;s already paid for, so it shows as $0. Pick a week:</p>
+                <div className="week-grid" role="radiogroup" aria-label="Weeks">
+                  {weeks
+                    .filter((w) => !b.cuts.some((c) => c.date === w.week))
+                    .map((w) => {
+                      const state = w.spots <= 0 ? "full" : w.spots <= 6 ? "filling" : "open";
+                      return (
+                        <button
+                          type="button"
+                          key={w.week}
+                          role="radio"
+                          aria-checked={pick === w.week}
+                          className={`week-btn ${pick === w.week ? "sel" : state}`}
+                          disabled={state === "full"}
+                          onClick={() => setPick(w.week)}
+                        >
+                          <b>{w.label}</b>
+                          <span>{state === "full" ? "Full" : pick === w.week ? "Selected" : state === "filling" ? `${w.spots} left` : "Open"}</span>
+                        </button>
+                      );
+                    })}
+                </div>
+                <button type="button" className="btn btn-gold" style={{ marginTop: 12 }} disabled={!pick || saving} onClick={bookWeek}>
+                  {saving ? "Booking..." : pick ? `Book the week of ${weekLabel(pick)}` : "Pick a week"}
+                </button>
+              </>
+            )}
+            {msg && <div className={msg.ok ? "callout ok" : "form-error"} style={{ marginTop: 10 }}>{msg.text}</div>}
+          </div>
+        )}
         <p className="note" style={{ marginTop: 16, marginBottom: 0 }}>
           Save this page or your email to check your booking later. Questions? Email {b.etransferEmail} with your code.
         </p>

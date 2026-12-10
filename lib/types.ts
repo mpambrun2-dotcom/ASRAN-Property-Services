@@ -2,27 +2,21 @@ export type CustomerType = "residential" | "business";
 
 export type BookingStatus = "pending" | "confirmed" | "waitlist" | "expired" | "cancelled";
 
+/** prebook = $80 for 2 cuts (week 1 + one prepaid cut); one-time = a single $55 week; prepaid = several $55 cuts paid up front. */
+export type BookingPlan = "prebook" | "one-time" | "prepaid";
+
 export type BookedCut = {
-  date: string; // YYYY-MM-DD
+  /** The week booked: the Monday of that week (YYYY-MM-DD). Customers book weeks, not days. */
+  date: string;
   basePrice: number;
-  /** "first" = pre-booking first-cut price, "prebook" = other pre-booking price, "regular" = in-season price */
-  priceTier: "first" | "prebook" | "regular";
+  /** "first" = $40 pre-booking cut, "prebook" = other pre-booking price, "regular" = $55 cut, "prepaid" = a cut already paid for (shows $0) */
+  priceTier: "first" | "prebook" | "regular" | "prepaid";
   addonTotal: number;
   total: number;
   status?: "scheduled" | "done" | "missed" | "skipped";
-  /** The day we come, once the customer has been told (Ray confirmed the day, or the evening/same-day email went out). */
+  /** The day we come, set when the owner confirms that day's route (or a rain day slides it). */
   serviceDate?: string;
-  /** Paid as part of a package (pre-booking's 2nd cut, or a prepaid loyalty cut): shows as $0. */
-  prepaid?: boolean;
 };
-
-/**
- * prebook  = week 1 package: $80 for 2 cuts (cut 2 is prepaid, week picked later)
- * waitlist = paid $55 cut after pre-booking filled; placed in week 2+ when the regular season opens
- * regular  = $55 per cut; one cut, or several prepaid (loyalty)
- * business = $60 per cut, weeks chosen
- */
-export type BookingKind = "prebook" | "waitlist" | "regular" | "business";
 
 export type Booking = {
   code: string;
@@ -31,9 +25,6 @@ export type Booking = {
   status: BookingStatus;
   holdExpiresAt: string | null;
   phase: "prebook" | "regular";
-  kind?: BookingKind;
-  /** Paid for several cuts up front (pre-booking package or prepaid regular cuts). */
-  loyalty?: boolean;
   customerType: CustomerType;
   houseNumber: string; // normalized
   houseNumberDisplay: string;
@@ -56,6 +47,18 @@ export type Booking = {
   phone: string;
   addons: { trim: boolean; blow: boolean };
   cuts: BookedCut[];
+  /** What kind of booking this is (older bookings: treated as one-time). */
+  plan?: BookingPlan;
+  /** Cuts paid for but not booked into a week yet. The customer picks their weeks later. */
+  credits?: number;
+  /** Value of each prepaid cut (base + add-ons), for records. */
+  creditValue?: number;
+  /** One of the first pre-booked homes (week 1 at $40, second cut prepaid). */
+  prebooked?: boolean;
+  /** Paid for several cuts up front. */
+  loyalty?: boolean;
+  /** Booked at $55 after pre-booking filled, before the regular season opened. Gets routed from week 2 once it opens. */
+  queued?: boolean;
   total: number;
   workerId: string;
   notes: string;
@@ -71,8 +74,6 @@ export type PublicBooking = Pick<
   | "status"
   | "holdExpiresAt"
   | "phase"
-  | "kind"
-  | "loyalty"
   | "customerType"
   | "houseNumberDisplay"
   | "zoneId"
@@ -81,4 +82,14 @@ export type PublicBooking = Pick<
   | "cuts"
   | "total"
   | "createdAt"
-> & { etransferEmail: string; holdHours: number };
+> & {
+  plan: BookingPlan;
+  credits: number;
+  prebooked: boolean;
+  loyalty: boolean;
+  queued: boolean;
+  etransferEmail: string;
+  holdHours: number;
+  /** Paid, has prepaid cuts left, and the regular weeks are open. */
+  canSchedule: boolean;
+};

@@ -207,3 +207,70 @@ export async function saveLock(lock: DayLock): Promise<void> {
     await writeFile(data);
   }
 }
+
+export async function deleteLock(date: string): Promise<void> {
+  if (storageMode() === "redis") {
+    await redis(["HDEL", LOCKS_KEY, date]);
+  } else {
+    const data = await readFile();
+    if (data.locks) delete data.locks[date];
+    await writeFile(data);
+  }
+}
+
+/* ---------------- owner alerts + phone notifications ---------------- */
+
+const ALERTS_KEY = "asran:alerts";
+const PUSH_KEY = "asran:push";
+
+export type Alert = {
+  id: string;
+  at: string;
+  /** full = a day is fully booked; due = a day with homes is coming up unconfirmed; overflow = homes don't fit the week; info = anything else */
+  kind: "full" | "due" | "overflow" | "info";
+  date: string | null;
+  title: string;
+  body: string;
+  resolvedAt: string | null;
+};
+
+export type PushSub = { endpoint: string; keys: { p256dh: string; auth: string }; at: string };
+
+async function hashAll<T>(key: string, fileField: "alerts" | "push"): Promise<Record<string, T>> {
+  if (storageMode() === "redis") {
+    const flat = await redis<string[]>(["HGETALL", key]);
+    const out: Record<string, T> = {};
+    for (let i = 1; i < flat.length; i += 2) out[flat[i - 1]] = JSON.parse(flat[i]) as T;
+    return out;
+  }
+  const data = (await readFile()) as FileShape & { alerts?: Record<string, T>; push?: Record<string, T> };
+  return (data[fileField] as Record<string, T>) ?? {};
+}
+
+async function hashSet<T>(key: string, fileField: "alerts" | "push", id: string, value: T | null) {
+  if (storageMode() === "redis") {
+    if (value === null) await redis(["HDEL", key, id]);
+    else await redis(["HSET", key, id, JSON.stringify(value)]);
+    return;
+  }
+  const data = (await readFile()) as FileShape & { alerts?: Record<string, unknown>; push?: Record<string, unknown> };
+  const map = { ...((data[fileField] as Record<string, unknown>) ?? {}) };
+  if (value === null) delete map[id];
+  else map[id] = value;
+  (data as Record<string, unknown>)[fileField] = map;
+  await writeFile(data);
+}
+
+export const listAlerts = () => hashAll<Alert>(ALERTS_KEY, "alerts");
+export const saveAlert = (a: Alert) => hashSet(ALERTS_KEY, "alerts", a.id, a);
+export const listPushSubs = () => hashAll<PushSub>(PUSH_KEY, "push");
+export const savePushSub = (id: string, s: PushSub | null) => hashSet(PUSH_KEY, "push", id, s);
+
+/** Saves a new alert only if no alert with this id exists yet. Returns true if it was new. */
+export async function addAlertIfNew(a: Alert): Promise<boolean> {
+  if (storageMode() === "redis") return (await redis<number>(["HSETNX", ALERTS_KEY, a.id, JSON.stringify(a)])) === 1;
+  const all = await listAlerts();
+  if (all[a.id]) return false;
+  await saveAlert(a);
+  return true;
+}

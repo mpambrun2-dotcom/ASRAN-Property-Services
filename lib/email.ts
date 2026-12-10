@@ -1,6 +1,6 @@
 import "server-only";
 import { BUSINESS, type Settings } from "./config";
-import { money, prettyDate, prettyDateTime } from "./pricing";
+import { money, prettyDate, prettyDateTime, weekLabel } from "./pricing";
 import type { Booking } from "./types";
 
 const apiKey = process.env.RESEND_API_KEY;
@@ -31,23 +31,22 @@ function esc(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
+const td = 'style="padding:6px 10px;border-bottom:1px solid #e5e0d0"';
+const tdR = 'style="padding:6px 10px;border-bottom:1px solid #e5e0d0;text-align:right"';
+
 function cutRows(b: Booking) {
-  return b.cuts
-    .map((c) => {
-      const when = c.serviceDate
-        ? prettyDate(c.serviceDate, { year: "numeric" })
-        : c.date
-          ? `Week of ${prettyDate(c.date, { year: "numeric" })}`
-          : b.kind === "waitlist"
-            ? "Week 2 or later (we'll place you when the season opens)"
-            : "Prepaid cut: pick your week any time";
-      const price = c.prepaid ? "Prepaid $0" : money(c.total);
-      return (
-        `<tr><td style="padding:6px 10px;border-bottom:1px solid #e5e0d0">${when}</td>` +
-        `<td style="padding:6px 10px;border-bottom:1px solid #e5e0d0;text-align:right">${price}</td></tr>`
-      );
-    })
-    .join("");
+  const rows = b.cuts.map(
+    (c) =>
+      `<tr><td ${td}>${c.serviceDate ? `<b>${prettyDate(c.serviceDate, { weekday: "long", month: "long", year: "numeric" })}</b>` : `Week of ${weekLabel(c.date, { year: true })}`}</td>` +
+      `<td ${tdR}>${c.priceTier === "prepaid" ? "Prepaid" : money(c.total)}</td></tr>`,
+  );
+  const credits = b.credits ?? 0;
+  if (credits)
+    rows.push(
+      `<tr><td ${td}>${credits} prepaid cut${credits === 1 ? "" : "s"} - you pick ${credits === 1 ? "its week" : "their weeks"} later${b.prebooked ? " (any week after week 1)" : ""}</td><td ${tdR}>${b.creditValue ? money(b.creditValue * credits) : ""}</td></tr>`,
+    );
+  if (b.queued) rows.unshift(`<tr><td colspan="2" ${td}>Scheduled from week 2 once the regular season opens. We'll email you your week.</td></tr>`);
+  return rows.join("");
 }
 
 function shell(title: string, body: string) {
@@ -60,17 +59,15 @@ function shell(title: string, body: string) {
 
 export async function sendBookingCreated(b: Booking, settings: Settings) {
   const link = `${siteUrl}/book/${b.code}`;
-  const customerBody =
-    b.status === "waitlist"
-      ? `<p>Hi ${esc(b.name)},</p><p>All ${settings.homeCap} homes for the ${settings.seasonYear} season are currently booked, so you are on our <b>waitlist</b> (reference <b>${b.code}</b>). Please do <b>not</b> send payment. We will email you if a spot opens up.</p>`
-      : `<p>Hi ${esc(b.name)},</p>
-<p>Your dates are <b>on hold for ${settings.holdHours} hours</b> (until ${prettyDateTime(b.holdExpiresAt!)}). To secure them, send an Interac e-transfer:</p>
+  const customerBody = `<p>Hi ${esc(b.name)},</p>
+<p>Your booking is <b>on hold for ${settings.holdHours} hours</b> (until ${prettyDateTime(b.holdExpiresAt!)}). To secure them, send an Interac e-transfer:</p>
 <table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid #e5e0d0;margin:10px 0">
 <tr><td style="padding:8px 10px">Send to</td><td style="padding:8px 10px"><b>${settings.etransferEmail}</b></td></tr>
 <tr><td style="padding:8px 10px">Exact amount</td><td style="padding:8px 10px"><b>${money(b.total)}</b></td></tr>
 <tr><td style="padding:8px 10px">Message</td><td style="padding:8px 10px"><b>${b.code}</b></td></tr>
 <tr><td style="padding:8px 10px">Send from</td><td style="padding:8px 10px">${esc(b.email)} (the email you booked with)</td></tr></table>
-<p>If the e-transfer isn't received within ${settings.holdHours} hours, the dates are released to other customers.</p>
+<p>If the e-transfer isn't received within ${settings.holdHours} hours, your spot is released to other customers.</p>
+<p>You book a <b>week</b>. Once we've planned the routes, we'll email you the exact day we're coming.</p>
 <h3 style="color:#0f2a1a">Your cuts - house #${esc(b.houseNumberDisplay)}</h3>
 <table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid #e5e0d0">${cutRows(b)}
 <tr><td style="padding:8px 10px"><b>Total</b></td><td style="padding:8px 10px;text-align:right"><b>${money(b.total)}</b></td></tr></table>`;
@@ -78,20 +75,20 @@ export async function sendBookingCreated(b: Booking, settings: Settings) {
   await Promise.all([
     send(
       b.email,
-      b.status === "waitlist" ? `You're on the ASRAN waitlist (${b.code})` : `Action needed: send ${money(b.total)} to secure your ASRAN booking (${b.code})`,
-      shell(b.status === "waitlist" ? "You're on the waitlist" : "Your booking is on hold", `${customerBody}<p><a href="${link}">View your booking</a></p>`),
+      `Action needed: send ${money(b.total)} to secure your ASRAN booking (${b.code})`,
+      shell("Your booking is on hold", `${customerBody}<p><a href="${link}">View your booking</a></p>`),
       settings.etransferEmail,
     ),
     send(
       ownerEmail,
-      `${b.status === "waitlist" ? "Waitlist" : "New pre-booking"}: #${b.houseNumberDisplay} - ${money(b.total)} - ${b.code}`,
+      `${b.plan === "prebook" ? "New pre-booking" : b.queued ? "New $55 booking (week 2 list)" : b.loyalty ? "New loyalty booking" : "New booking"}: #${b.houseNumberDisplay} - ${money(b.total)} - ${b.code}`,
       shell(
-        `${b.status === "waitlist" ? "Waitlist entry" : "New booking - watch for e-transfer"}`,
+        "New booking - watch for e-transfer",
         `<p><b>${esc(b.name)}</b>${b.businessName ? ` (${esc(b.businessName)})` : ""} - house #${esc(b.houseNumberDisplay)} - ${esc(b.area)}<br>
 ${esc(b.email)} - ${esc(b.phone)}</p><p>Expected e-transfer: <b>${money(b.total)}</b> from <b>${esc(b.email)}</b>, message <b>${b.code}</b>.
 ${b.holdExpiresAt ? `Hold ends ${prettyDateTime(b.holdExpiresAt)}.` : ""}</p>
 <table style="width:100%;border-collapse:collapse;background:#fff">${cutRows(b)}</table>
-<p><a href="${siteUrl}/admin">Open the owner dashboard</a></p>`,
+<p><a href="https://owner.asranlawn.com/admin">Open the owner dashboard</a></p>`,
       ),
       b.email,
     ),
@@ -107,28 +104,48 @@ export async function sendBookingConfirmed(b: Booking, settings: Settings) {
       `<p>Hi ${esc(b.name)},</p><p>We received your e-transfer of <b>${money(b.total)}</b>. Your ${settings.seasonYear} cuts for house #${esc(
         b.houseNumberDisplay,
       )} are confirmed:</p><table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid #e5e0d0">${cutRows(b)}</table>
-<p>Please keep gates unlocked and pets inside on your cut days. If weather delays a cut, we'll move it to the next available day and let you know.</p>
+<p>We'll email you the exact day once we've planned that week's routes. Please keep gates unlocked and pets inside on your cut day. If rain delays a cut, we'll move it to the next day and let you know.</p>
 <p>Kinanâskomitin - thank you for supporting a local Indigenous-owned business.</p>`,
     ),
     settings.etransferEmail,
   );
 }
 
-/** 6 PM the evening before: "We're cutting tomorrow." */
-export async function sendHeadsUp(b: Booking, date: string, moved: boolean) {
-  const day = prettyDate(date, { year: "numeric" });
-  const body = `<p>Hi ${esc(b.name)},</p>
-<p><b>We're cutting your lawn tomorrow, ${day}</b> (house #${esc(b.houseNumberDisplay)}).${
-    moved ? " That's a different day from your area's usual day this week, so we can keep our routes full." : ""
-  }</p>
-<p>To help us get it done quickly:</p>
-<ul>
+function prepList(b: Booking) {
+  return `<ul>
 <li>Pick up toys, hoses, garbage and anything else on the lawn.</li>
 <li>${b.dogs ? "<b>Please keep your dogs inside</b> while we're there." : "Keep pets inside while we're there."}</li>
 <li>Unlock any gates we need to get through${b.access ? ` (your note: ${esc(b.access)})` : ""}.</li>
-</ul>
-<p>Need to change something? Reply to this email or call us as soon as you can.</p>`;
-  return send(b.email, `We're cutting your lawn tomorrow (${day})`, shell("See you tomorrow", body), ownerEmail);
+</ul>`;
+}
+
+/** Sent when the owner confirms a day's route. */
+export async function sendDayConfirmed(b: Booking, date: string) {
+  const day = prettyDate(date, { weekday: "long", month: "long", year: "numeric" });
+  const body = `<p>Hi ${esc(b.name)},</p>
+<p><b>Your lawn cut is booked for ${day}</b> (house #${esc(b.houseNumberDisplay)}).</p>
+<p>To help us get it done quickly:</p>${prepList(b)}
+<p>If rain stops us, we'll move you to the next day and email you. Need to change something? Reply to this email as soon as you can.</p>`;
+  return send(b.email, `Your ASRAN cut day: ${day}`, shell("Your cut day is set", body), ownerEmail);
+}
+
+/** Sent when a rain day slides the route. */
+export async function sendRainMoved(b: Booking, date: string) {
+  const day = prettyDate(date, { weekday: "long", month: "long", year: "numeric" });
+  const body = `<p>Hi ${esc(b.name)},</p>
+<p>Weather stopped us, so <b>your lawn cut has moved to ${day}</b> (house #${esc(b.houseNumberDisplay)}). Your cut is not lost.</p>${prepList(b)}
+<p>Thank you for your patience.</p>`;
+  return send(b.email, `Rain delay: your ASRAN cut moved to ${day}`, shell("Rain delay - new cut day", body), ownerEmail);
+}
+
+/** Sent when a prepaid cut is booked into a week (by the customer, the owner, or when the regular season opens). */
+export async function sendWeekBooked(b: Booking, week: string, reason: "credit" | "season") {
+  const left = b.credits ?? 0;
+  const body = `<p>Hi ${esc(b.name)},</p>
+<p>${reason === "season" ? "The regular season is open, and your first cut" : "Your prepaid cut"} is booked for the <b>week of ${weekLabel(week, { year: true })}</b> (house #${esc(b.houseNumberDisplay)}). Nothing to pay - it's already paid.</p>
+<p>We'll email you the exact day once that week's routes are planned.</p>
+${left ? `<p>You have <b>${left} prepaid cut${left === 1 ? "" : "s"}</b> left. Pick ${left === 1 ? "its week" : "their weeks"} any time: <a href="${siteUrl}/book/${b.code}">your booking page</a>.</p>` : ""}`;
+  return send(b.email, `Booked: week of ${weekLabel(week)} (${b.code})`, shell("Your week is booked", body), ownerEmail);
 }
 
 /** Morning of: "We're on our way today." */
@@ -138,32 +155,4 @@ export async function sendOnTheWay(b: Booking, date: string) {
     b.dogs ? "your dogs are inside" : "pets are inside"
   } and gates are unlocked.</p><p>Thank you for supporting a local, Indigenous-owned business.</p>`;
   return send(b.email, `We're cutting your lawn today`, shell("We're on our way today", body), ownerEmail);
-}
-
-/** Ray confirmed the day: tell the customer their cut day right away. */
-export async function sendDayConfirmed(b: Booking, date: string) {
-  const day = prettyDate(date, { year: "numeric", weekday: "long", month: "long" });
-  const body = `<p>Hi ${esc(b.name)},</p>
-<p><b>Your lawn cut is booked for ${day}</b> (house #${esc(b.houseNumberDisplay)}).</p>
-<p>Before we come, please pick up toys, hoses and garbage on the lawn, ${b.dogs ? "<b>keep your dogs inside</b>" : "keep pets inside"}, and unlock any gates we need${b.access ? ` (your note: ${esc(b.access)})` : ""}.</p>
-<p>See your booking any time: <a href="${siteUrl}/book/${b.code}">${siteUrl}/book/${b.code}</a></p>`;
-  return send(b.email, `Your lawn cut day: ${day}`, shell("Your cut day is set", body), ownerEmail);
-}
-
-/** A rain day moved their cut. */
-export async function sendDayChanged(b: Booking, fromDate: string, toDate: string) {
-  const to = prettyDate(toDate, { year: "numeric", weekday: "long", month: "long" });
-  const body = `<p>Hi ${esc(b.name)},</p>
-<p>Weather kept us from cutting on ${prettyDate(fromDate, { weekday: "long", month: "long", day: "numeric" })}, so everything moved over one day.</p>
-<p><b>Your new cut day is ${to}</b> (house #${esc(b.houseNumberDisplay)}). Thank you for your patience.</p>`;
-  return send(b.email, `New lawn cut day: ${to}`, shell("Your cut day moved", body), ownerEmail);
-}
-
-/** To Ray: a day has 20 paid homes and is waiting for him to confirm it. */
-export async function sendDayFullToOwner(date: string, homes: number) {
-  const day = prettyDate(date, { year: "numeric", weekday: "long", month: "long" });
-  const body = `<p><b>${day} is full: ${homes} paid homes.</b></p>
-<p>Open your dashboard, check the route on the Routes tab, and press <b>Confirm day</b>. The customers get their cut day by email as soon as you confirm.</p>
-<p><a href="https://owner.asranlawn.com/admin">Open the owner dashboard</a></p>`;
-  return send(ownerEmail, `IMPORTANT: ${day} is full - please confirm the route`, shell("A day is ready to confirm", body));
 }
