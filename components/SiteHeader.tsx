@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const links = [
   { href: "/#how", label: "How it works" },
@@ -14,6 +14,13 @@ const links = [
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
+  const [installed, setInstalled] = useState(false);
+  useEffect(() => {
+    setInstalled(
+      window.matchMedia("(display-mode: standalone)").matches ||
+        (navigator as Navigator & { standalone?: boolean }).standalone === true,
+    );
+  }, []);
   return (
     <header className="site-header">
       <a className="skip" href="#main">Skip to content</a>
@@ -25,6 +32,22 @@ export function SiteHeader() {
             <small>Property Services</small>
           </span>
         </Link>
+        {!installed && (
+          <button
+            className="get-app"
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              window.dispatchEvent(new Event("asran:install"));
+            }}
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <rect x="6" y="2.5" width="12" height="19" rx="2.5" fill="none" stroke="currentColor" strokeWidth="2" />
+              <path d="M12 7v7M9 11.5 12 14.5 15 11.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            Get the app
+          </button>
+        )}
         <button className="menu-toggle" aria-expanded={open} aria-controls="site-nav" onClick={() => setOpen((v) => !v)}>
           {open ? "Close" : "Menu"}
         </button>

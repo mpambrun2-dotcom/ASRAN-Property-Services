@@ -181,22 +181,6 @@ export function InstallPrompt() {
   );
 }
 
-/** Footer/menu link that opens the prompt. */
-export function InstallAppLink({ className }: { className?: string }) {
-  return (
-    <a
-      href="#"
-      className={className}
-      onClick={(e) => {
-        e.preventDefault();
-        window.dispatchEvent(new Event("asran:install"));
-      }}
-    >
-      Get the app
-    </a>
-  );
-}
-
 function ShareIcon() {
   return (
     <svg className="iap-ico" viewBox="0 0 24 24" aria-hidden="true">

@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { BUSINESS } from "@/lib/config";
-import { InstallAppLink } from "@/components/InstallPrompt";
 
 export function SiteFooter() {
   return (
@@ -19,7 +18,6 @@ export function SiteFooter() {
           <Link href="/book/find">Check a booking</Link>
           <Link href="/#pricing">Prices</Link>
           <Link href="/#faq">Booking terms</Link>
-          <InstallAppLink />
         </div>
         <div>
           <h4>Contact</h4>
