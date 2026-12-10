@@ -1,5 +1,5 @@
 import { BUSINESS, type Settings } from "./config";
-import type { BookedCut, CustomerType } from "./types";
+import type { BookedCut, BookingPlan, CustomerType } from "./types";
 
 /** Instant when pre-booking pricing ends (opening day at openingTime, Saskatchewan time). */
 export function openingInstant(settings: Settings): Date | null {
@@ -7,10 +7,9 @@ export function openingInstant(settings: Settings): Date | null {
   return new Date(`${settings.openingDay}T${settings.openingTime}:00${BUSINESS.utcOffset}`);
 }
 
-export function currentPhase(settings: Settings, now = new Date()): "prebook" | "regular" {
-  const opening = openingInstant(settings);
-  if (!opening) return "prebook";
-  return now.getTime() >= opening.getTime() ? "regular" : "prebook";
+/** Pre-booking until the owner opens the regular season. */
+export function currentPhase(settings: Pick<Settings, "regularOpen">): "prebook" | "regular" {
+  return settings.regularOpen ? "regular" : "prebook";
 }
 
 /** Normalizes a house number so "12 a", "#12A" and "12-A" count as the same home. */
@@ -20,53 +19,52 @@ export function normalizeHouseNumber(value: string): string {
 
 export type QuoteInput = {
   customerType: CustomerType;
-  dates: string[];
+  plan: BookingPlan;
+  /** Weeks booked now (Mondays). Pre-booking: week 1. One-time: one week. Prepaid: the first week (or none if queued). */
+  weeks: string[];
+  /** Total number of cuts being paid for (prepaid plan). Pre-booking is always 2, one-time is always 1. */
+  cutCount: number;
   addons: { trim: boolean; blow: boolean };
-  /** How many first-cut-price cuts this house number has already used in active bookings. */
-  firstCutsAlreadyUsed: number;
-  phase: "prebook" | "regular";
 };
 
 export type Quote = {
   cuts: BookedCut[];
+  /** Paid now, booked into a week later. */
+  credits: number;
+  creditValue: number;
+  cutCount: number;
+  basePrice: number;
   subtotal: number;
   addonTotal: number;
   total: number;
-  firstCutsApplied: number;
   addonPerCut: number;
 };
 
-export function buildQuote(input: QuoteInput, settings: Settings): Quote {
+export function cutPrice(customerType: CustomerType, plan: BookingPlan, settings: Pick<Settings, "prices">) {
+  const p = settings.prices;
+  if (plan === "prebook") return customerType === "business" ? p.prebookBusiness : p.prebookResidentialFirst;
+  return customerType === "business" ? p.regularBusiness : p.regularResidential;
+}
+
+export function buildQuote(input: QuoteInput, settings: Pick<Settings, "prices">): Quote {
   const p = settings.prices;
   const addonPerCut = (input.addons.trim ? p.addonTrim : 0) + (input.addons.blow ? p.addonBlow : 0);
-  const sorted = [...input.dates].sort();
-  let firstLeft = Math.max(0, p.prebookResidentialFirstCount - input.firstCutsAlreadyUsed);
-  let firstCutsApplied = 0;
+  const basePrice = cutPrice(input.customerType, input.plan, settings);
+  const cutCount = input.plan === "prebook" ? 2 : input.plan === "one-time" ? 1 : Math.max(1, Math.floor(input.cutCount));
+  const weeks = [...new Set(input.weeks)].sort().slice(0, cutCount);
+  const tier: BookedCut["priceTier"] = input.plan === "prebook" ? (input.customerType === "business" ? "prebook" : "first") : "regular";
+  const cuts: BookedCut[] = weeks.map((date) => ({ date, basePrice, priceTier: tier, addonTotal: addonPerCut, total: basePrice + addonPerCut, status: "scheduled" }));
+  const credits = cutCount - cuts.length;
+  const subtotal = basePrice * cutCount;
+  const addonTotal = addonPerCut * cutCount;
+  return { cuts, credits, creditValue: basePrice + addonPerCut, cutCount, basePrice, subtotal, addonTotal, total: subtotal + addonTotal, addonPerCut };
+}
 
-  const cuts: BookedCut[] = sorted.map((date) => {
-    let basePrice: number;
-    let priceTier: BookedCut["priceTier"];
-    if (input.phase === "regular") {
-      basePrice = input.customerType === "business" ? p.regularBusiness : p.regularResidential;
-      priceTier = "regular";
-    } else if (input.customerType === "business") {
-      basePrice = p.prebookBusiness;
-      priceTier = "prebook";
-    } else if (firstLeft > 0) {
-      basePrice = p.prebookResidentialFirst;
-      priceTier = "first";
-      firstLeft -= 1;
-      firstCutsApplied += 1;
-    } else {
-      basePrice = p.prebookResidentialAfter;
-      priceTier = "prebook";
-    }
-    return { date, basePrice, priceTier, addonTotal: addonPerCut, total: basePrice + addonPerCut, status: "scheduled" };
-  });
-
-  const subtotal = cuts.reduce((sum, c) => sum + c.basePrice, 0);
-  const addonTotal = cuts.reduce((sum, c) => sum + c.addonTotal, 0);
-  return { cuts, subtotal, addonTotal, total: subtotal + addonTotal, firstCutsApplied, addonPerCut };
+/** A prepaid cut booked into a week: already paid, so it shows $0. */
+export function prepaidCut(week: string, b: { creditValue?: number; addons: { trim: boolean; blow: boolean } }, settings: Pick<Settings, "prices">): BookedCut {
+  const addonPerCut = (b.addons.trim ? settings.prices.addonTrim : 0) + (b.addons.blow ? settings.prices.addonBlow : 0);
+  const value = b.creditValue ?? settings.prices.regularResidential + addonPerCut;
+  return { date: week, basePrice: value - addonPerCut, priceTier: "prepaid", addonTotal: addonPerCut, total: 0, status: "scheduled" };
 }
 
 export function money(value: number): string {
@@ -123,11 +121,17 @@ export function prettyDateTime(iso: string): string {
 /** Whether customers may request this date at all (season window, operating days, blackout, not in the past). */
 export function isBookableDate(date: string, settings: Settings, now = new Date()): boolean {
   if (date < settings.calendarStart || date > settings.calendarEnd) return false;
-  if (settings.openingDay && date < settings.openingDay) return false;
   if (!settings.operatingDays.includes(weekday(date))) return false;
   if (settings.blackoutDates.includes(date)) return false;
   if (date <= todayInSask(now)) return false;
-  // Each day's route locks at 6 AM the day before.
-  if (now.getTime() >= new Date(`${addDays(date, -1)}T${settings.lockTime ?? "06:00"}:00-06:00`).getTime()) return false;
   return true;
+}
+
+/** "May 3 - 7" style label for a week (Mon-Fri). */
+export function weekLabel(monday: string, opts: { year?: boolean } = {}) {
+  const fri = addDays(monday, 4);
+  const a = parseDate(monday).toLocaleDateString("en-CA", { month: "short", day: "numeric", timeZone: "UTC" });
+  const sameMonth = monday.slice(5, 7) === fri.slice(5, 7);
+  const b = parseDate(fri).toLocaleDateString("en-CA", sameMonth ? { day: "numeric", timeZone: "UTC" } : { month: "short", day: "numeric", timeZone: "UTC" });
+  return `${a} - ${b}${opts.year ? `, ${monday.slice(0, 4)}` : ""}`;
 }

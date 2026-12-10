@@ -6,11 +6,11 @@ import { loadAll, publicAvailability } from "@/lib/bookings";
 import { money } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Pre-book your 2027 lawn cuts" };
+export const metadata: Metadata = { title: "Book your 2027 lawn cuts" };
 
 export default async function BookPage() {
   const { settings, bookings, locks } = await loadAll();
-  const a = publicAvailability(settings, bookings, locks);
+  const a = publicAvailability(settings, bookings, locks, { weeks: true });
   const p = a.prices;
   return (
     <>
@@ -19,15 +19,15 @@ export default async function BookPage() {
         <div className="book-top">
           <div className="wrap">
             <div>
-              <h1>{a.phase === "prebook" ? `Pre-book your ${a.seasonYear} cuts` : `Book your ${a.seasonYear} cuts`}</h1>
+              <h1>{a.prebook.open ? `Pre-book your ${a.seasonYear} cuts` : `Book your ${a.seasonYear} cuts`}</h1>
               <p>
-                {a.phase === "prebook"
-                  ? `Homes pay ${money(p.prebookResidentialFirst)} a cut for the first ${p.prebookResidentialFirstCount} cuts, then ${money(p.prebookResidentialAfter)}. Businesses pay ${money(p.prebookBusiness)} a cut.`
-                  : `Homes ${money(p.regularResidential)} a cut. Businesses ${money(p.regularBusiness)} a cut.`}
+                {a.prebook.open
+                  ? `The first ${a.homeCap} homes get 2 cuts for ${money(p.prebookResidentialFirst * 2)}: the opening week (${a.prebook.label}) plus one prepaid cut.`
+                  : `Cuts are now ${money(p.regularResidential)} each for homes and ${money(p.regularBusiness)} for businesses.`}
               </p>
             </div>
-            <span className={`badge ${a.homesLeft > 10 ? "green" : a.homesLeft > 0 ? "amber" : "red"}`}>
-              {a.homesLeft > 0 ? `${a.homesLeft} of ${a.homeCap} home spots left` : "Season full, waitlist open"}
+            <span className={`badge ${a.prebook.open ? (a.homesLeft > 10 ? "green" : "amber") : "blue"}`}>
+              {a.prebook.open ? `${a.homesLeft} of ${a.homeCap} pre-booking spots left` : a.regularOpen ? "Regular season open" : "Pre-booking full - booking from week 2"}
             </span>
           </div>
         </div>

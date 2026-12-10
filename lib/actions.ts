@@ -1,9 +1,10 @@
 import "server-only";
 import { WORKERS } from "./config";
-import { updateBooking } from "./bookings";
-import { sendBookingConfirmed } from "./email";
+import { BookingError, loadAll, placeQueued, scheduleCredit, updateBooking } from "./bookings";
+import { sendBookingConfirmed, sendWeekBooked } from "./email";
 import { syncHomeFromBooking } from "./homes-server";
-import { getSettings } from "./store";
+import { refreshAlerts } from "./schedule";
+import { getSettings, saveBooking, withLock } from "./store";
 import type { Booking, BookedCut } from "./types";
 
 export type AdminAction =
@@ -12,11 +13,23 @@ export type AdminAction =
   | { type: "reopen"; holdHours?: number }
   | { type: "assign"; workerId: string }
   | { type: "cutStatus"; date: string; status: NonNullable<BookedCut["status"]> }
-  | { type: "notes"; adminNotes: string };
+  | { type: "notes"; adminNotes: string }
+  | { type: "scheduleCredit"; week: string };
 
 export class ActionError extends Error {}
 
 export async function applyAction(code: string, action: AdminAction): Promise<Booking | null> {
+  if (action.type === "scheduleCredit") {
+    try {
+      const b = await scheduleCredit(code, action.week, "owner");
+      await sendWeekBooked(b, action.week, "credit");
+      await refreshAlerts();
+      return b;
+    } catch (err) {
+      if (err instanceof BookingError) throw new ActionError(err.message);
+      throw err;
+    }
+  }
   const now = new Date().toISOString();
   let notifyConfirmed = false;
 
@@ -60,6 +73,8 @@ export async function applyAction(code: string, action: AdminAction): Promise<Bo
         };
       case "notes":
         return { ...b, adminNotes: action.adminNotes.slice(0, 2000) };
+      default:
+        return b;
     }
   });
 
@@ -71,5 +86,21 @@ export async function applyAction(code: string, action: AdminAction): Promise<Bo
     }
   }
   if (updated && notifyConfirmed) await sendBookingConfirmed(updated, await getSettings());
-  return updated;
+  // Paid after pre-booking filled and the season is already open: give them their first week now.
+  let result = updated;
+  if (updated && action.type === "confirm" && updated.queued) {
+    const placed = await withLock(async () => {
+      const { settings, bookings, locks } = await loadAll();
+      const fresh = bookings.find((x) => x.code === code);
+      const u = fresh ? placeQueued(fresh, { settings, bookings, locks }) : null;
+      if (u) await saveBooking(u);
+      return u;
+    });
+    if (placed) {
+      await sendWeekBooked(placed, placed.cuts[placed.cuts.length - 1].date, "season");
+      result = placed;
+    }
+  }
+  if (updated && (action.type === "confirm" || action.type === "cancel" || action.type === "reopen" || action.type === "cutStatus")) await refreshAlerts().catch((e) => console.error("[alerts]", e));
+  return result;
 }

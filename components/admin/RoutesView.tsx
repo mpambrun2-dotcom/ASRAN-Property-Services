@@ -11,14 +11,18 @@ type Schedule = {
   week: string;
   today: string;
   days: DayPlan[];
+  unplaced: Stop[];
+  pending: number;
+  movedFrom: Record<string, string>;
   settings: { minutesPerHome: number; maxDayMinutes: number; dailyCapacity: number; homeBase: [number, number] };
 };
 
 const TARGET_MINUTES = 8 * 60;
 const nav = (s: { lat: number; lng: number }) => `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}`;
 
-export function RoutesView({ zones }: { zones: Zone[] }) {
+export function RoutesView({ zones, focus, onChanged }: { zones: Zone[]; focus?: string | null; onChanged?: () => void }) {
   const [week, setWeek] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [data, setData] = useState<Schedule | null>(null);
   const [day, setDay] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -34,8 +38,30 @@ export function RoutesView({ zones }: { zones: Zone[] }) {
   }, []);
 
   useEffect(() => {
-    load(null);
-  }, [load]);
+    load(focus ?? null).then(() => focus && setDay(focus));
+  }, [load, focus]);
+
+  async function dayAction(action: "confirm" | "rain", d: DayPlan) {
+    const label = prettyDate(d.date, { weekday: "long", month: "long" });
+    const ask =
+      action === "confirm"
+        ? `Confirm ${label}?\n\n${d.homes} homes, about ${fmtHours(d.totalMinutes)}.\nThis locks the day and emails all ${d.homes} customers their cut day.`
+        : `Rain day on ${label}?\n\nThis day's homes move to the next day, and every confirmed day right after it slides over one day too (weekends included). All those customers get an email with their new day.`;
+    if (!confirm(ask)) return;
+    setBusy(`${action}:${d.date}`);
+    setMsg(null);
+    const res = await fetch("/api/admin/schedule", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, date: d.date }) });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) setMsg({ ok: false, text: json.error ?? "That didn't work. Try again." });
+    else
+      setMsg({
+        ok: true,
+        text: action === "confirm" ? `${label} confirmed. ${json.emailed} of ${json.homes} customers emailed.` : `Rain day done. ${json.moved} homes moved, ${json.emailed} customers emailed.`,
+      });
+    await load(week);
+    onChanged?.();
+    setBusy(null);
+  }
 
   async function mark(s: Stop, status: Stop["status"]) {
     setBusy(s.key);
@@ -70,17 +96,29 @@ export function RoutesView({ zones }: { zones: Zone[] }) {
         </div>
       </div>
       <p className="note">
-        Homes start on their zone&apos;s usual day. When a day is over {data.settings.dailyCapacity} homes or {fmtHours(data.settings.maxDayMinutes)}, homes from
-        bordering zones move to a lighter day (earlier first) and go first on that route. Each day locks at 6 AM the day before, and customers are emailed at 6 PM.
+        Only paid homes are routed. Each week, the closest homes are grouped into days of up to {data.settings.dailyCapacity} homes or{" "}
+        {fmtHours(data.settings.maxDayMinutes)}. Days stay flexible until you <b>Confirm</b> them. Confirming locks the day and emails those customers. Saturday and
+        Sunday are only used for overflow and rain.
+        {data.pending > 0 && ` ${data.pending} unpaid booking(s) this week aren't routed until they pay.`}
       </p>
+      {msg && <div className={`banner ${msg.ok ? "info" : "warn"}`}>{msg.text}</div>}
+      {data.unplaced.length > 0 && (
+        <div className="banner warn">
+          <b>{data.unplaced.length} paid home(s) don&apos;t fit this week, even with the weekend:</b> {data.unplaced.map((s) => `#${s.houseNumber} ${s.name}`).join(", ")}.
+          Contact them to move their cut.
+        </div>
+      )}
 
       <div className="week-strip">
         {data.days.map((d) => {
           const pct = Math.min(100, (d.totalMinutes / data.settings.maxDayMinutes) * 100);
-          const movedIn = d.stops.filter((s) => s.moved).length;
+          const needs = !d.locked && !d.closed && d.homes > 0 && d.full;
           return (
-            <button key={d.date} className={`week-day${d.date === day ? " on" : ""}${d.over ? " over" : ""}`} onClick={() => setDay(d.date)}>
-              <b>{prettyDate(d.date)}</b>
+            <button key={d.date} className={`week-day${d.date === day ? " on" : ""}${d.over ? " over" : ""}${needs ? " needs" : ""}`} onClick={() => setDay(d.date)}>
+              <b>
+                {prettyDate(d.date)}
+                {d.kind === "overflow" && " (overflow)"}
+              </b>
               <span className="wd-homes">
                 {d.homes} / {data.settings.dailyCapacity} homes
               </span>
@@ -90,8 +128,18 @@ export function RoutesView({ zones }: { zones: Zone[] }) {
               </span>
               <span className="wd-hours">{d.homes ? `about ${fmtHours(d.totalMinutes)}` : "No homes"}</span>
               <span className="wd-tags">
-                {d.locked && <span className="badge green">Locked</span>}
-                {movedIn > 0 && <span className="badge blue">{movedIn} moved in</span>}
+                {d.rain ? (
+                  <span className="badge blue">Rained out</span>
+                ) : d.locked ? (
+                  <span className="badge green">Confirmed</span>
+                ) : d.closed ? (
+                  <span className="badge grey">Past</span>
+                ) : needs ? (
+                  <span className="badge red">Full - confirm</span>
+                ) : d.homes > 0 ? (
+                  <span className="badge amber">Planned</span>
+                ) : null}
+                {data.movedFrom[d.date] && <span className="badge blue">Rain: from {prettyDate(data.movedFrom[d.date])}</span>}
                 {d.over && <span className="badge red">Over</span>}
               </span>
             </button>
@@ -111,18 +159,30 @@ export function RoutesView({ zones }: { zones: Zone[] }) {
                 <p className="note" style={{ margin: "4px 0 0" }}>
                   {current.homes} homes · cutting {fmtHours(current.cutMinutes)} · driving about {fmtHours(current.driveMinutes)} ({current.km} km) ·{" "}
                   <b>{fmtHours(current.totalMinutes)} total</b>
-                  {current.locked ? " · locked" : " · not locked yet, may still change"}
+                  {current.locked ? " · confirmed, customers emailed" : " · not confirmed yet, may still change"}
                 </p>
               </div>
-              {next && (
-                <a className="btn btn-gold" href={nav(next)} target="_blank" rel="noreferrer">
-                  Next stop: #{next.houseNumber}
-                </a>
-              )}
+              <div className="toolbar">
+                {!current.locked && !current.closed && current.homes > 0 && (
+                  <button className={`btn ${current.full ? "btn-gold" : "btn-dark"}`} disabled={!!busy} onClick={() => dayAction("confirm", current)}>
+                    {busy === `confirm:${current.date}` ? "Confirming..." : `Confirm ${prettyDate(current.date)} & email ${current.homes} customers`}
+                  </button>
+                )}
+                {current.locked && current.date >= data.today && (
+                  <button className="btn btn-line" disabled={!!busy} onClick={() => dayAction("rain", current)}>
+                    {busy === `rain:${current.date}` ? "Moving..." : "Rain day - push everything one day"}
+                  </button>
+                )}
+                {next && current.locked && (
+                  <a className="btn btn-gold" href={nav(next)} target="_blank" rel="noreferrer">
+                    Next stop: #{next.houseNumber}
+                  </a>
+                )}
+              </div>
             </div>
             {current.homes > 0 && (
               <p className="note">
-                {doneCount} of {current.homes} done. Start from home base, go to stop 1, and work back toward Sesame Street.
+                {doneCount} of {current.homes} done. Start from home base, go to stop 1 (the farthest home), and work back toward home.
               </p>
             )}
             {current.homes === 0 ? (
@@ -142,7 +202,7 @@ export function RoutesView({ zones }: { zones: Zone[] }) {
                           <span className="stop-zone">{z ? z.name : ""}</span>
                         </div>
                         <div className="stop-tags">
-                          {s.moved && <span className="badge blue">Moved from {prettyDate(s.usualDate)}</span>}
+                          {s.moved && <span className="badge blue">Booked for week of {prettyDate(s.usualDate)}</span>}
                           {s.dogs && <span className="badge amber">Dogs</span>}
                           {s.addons.trim && <span className="badge grey">Trim</span>}
                           {s.addons.blow && <span className="badge grey">Blow</span>}

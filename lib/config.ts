@@ -41,13 +41,16 @@ export type Settings = {
   operatingDays: number[];
   /** Maximum cuts that can be booked on any one day. */
   dailyCapacity: number;
-  /** Maximum number of homes (house numbers) for the season. */
+  /** Pre-booking limit: number of homes that can pre-book week 1 at $40. */
   homeCap: number;
   /** How long an unpaid booking holds its spot. */
   holdHours: number;
   maxCutsPerBooking: number;
   etransferEmail: string;
   bookingOpen: boolean;
+  /** Regular season ($55 weeks after week 1) is open for booking. Only the owner opens it. */
+  regularOpen: boolean;
+  regularOpenedAt: string | null;
   prices: {
     prebookResidentialFirst: number; // first cuts per house number before opening day
     prebookResidentialFirstCount: number; // how many cuts get the first-cut price
@@ -89,6 +92,8 @@ export const DEFAULT_SETTINGS: Settings = {
   maxCutsPerBooking: 24,
   etransferEmail: "ASRANproperty@hotmail.com",
   bookingOpen: true,
+  regularOpen: false,
+  regularOpenedAt: null,
   prices: {
     prebookResidentialFirst: 40,
     prebookResidentialFirstCount: 2,
