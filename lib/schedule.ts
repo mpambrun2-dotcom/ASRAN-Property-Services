@@ -12,7 +12,7 @@ export class ScheduleError extends Error {}
 const longDay = (d: string) => prettyDate(d, { weekday: "long", month: "long" });
 
 /**
- * Owner confirms a day: the planned homes for that day are locked, their cut day is saved on the booking,
+ * A day is confirmed (by the owner, or automatically at 6 PM the evening before if it never filled): the planned homes for that day are locked, their cut day is saved on the booking,
  * and each customer is emailed their day. Nothing is emailed to customers before this.
  */
 export async function confirmDay(date: string, now = new Date()) {
@@ -142,7 +142,13 @@ export async function refreshAlerts(now = new Date()) {
       const what = `${d.homes} homes, about ${fmtHours(d.totalMinutes)}`;
       if (d.full) make(`full:${d.date}`, "full", d.date, `${longDay(d.date)} is fully booked`, `${what}. Check the route and tap Confirm to lock it and email these customers.`);
       else if (d.date === today || d.date === tomorrow)
-        make(`due:${d.date}`, "due", d.date, `${d.date === today ? "Today" : "Tomorrow"} (${longDay(d.date)}) isn't confirmed`, `${what} planned, but customers haven't been told. Tap Confirm to email them.`);
+        make(
+          `due:${d.date}`,
+          "due",
+          d.date,
+          `${d.date === today ? "Today" : "Tomorrow"} (${longDay(d.date)}) isn't full`,
+          `${what} planned. ${d.date === today ? "It will be confirmed and emailed automatically now." : "Its customers are emailed automatically at 6 PM, or tap Confirm to send it sooner."} New paid homes join it until it has 20.`,
+        );
       if (d.kind === "overflow" && !d.full && d.date !== today && d.date !== tomorrow)
         make(`weekend:${d.date}`, "info", d.date, `${longDay(d.date)} is being used for overflow`, `${what} didn't fit the weekdays of the week of ${weekLabel(ws)}.`);
     }

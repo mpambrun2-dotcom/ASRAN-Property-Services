@@ -97,7 +97,7 @@ export function RoutesView({ zones, focus, onChanged }: { zones: Zone[]; focus?:
       </div>
       <p className="note">
         Only paid homes are routed. Each week, the closest homes are grouped into days of up to {data.settings.dailyCapacity} homes. Hours are an estimate
-        (cutting plus driving) and don&apos;t limit a day. Days stay flexible until you <b>Confirm</b> them. Confirming locks the day and emails those customers. Saturday and
+        (cutting plus driving) and don&apos;t limit a day. Days stay flexible until you <b>Confirm</b> them. Confirming emails those customers. A day that isn&apos;t full is confirmed and emailed automatically at 6 PM the evening before, and it keeps taking homes (emailed right away) until it has {data.settings.dailyCapacity}. Saturday and
         Sunday are only used for overflow and rain.
         {data.pending > 0 && ` ${data.pending} unpaid booking(s) this week aren't routed until they pay.`}
       </p>
