@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { SiteFooter } from "@/components/SiteFooter";
 import { ServiceArea } from "@/components/ServiceArea";
+import { YardSizes } from "@/components/YardSizes";
 import { SiteHeader } from "@/components/SiteHeader";
 import { loadAll, publicAvailability } from "@/lib/bookings";
 import { BUSINESS } from "@/lib/config";
@@ -42,7 +43,7 @@ export default async function HomePage() {
         <>
           Standard yards, about the size of a subdivision lot, are {money(p.regularResidential)} a cut. Larger yards that take more time are{" "}
           {money(p.regularResidential + p.largeYardExtra)} a cut at the regular price. Pre-booking is {money(p.prebookResidentialFirst)} a cut for every yard size. We
-          estimate your size from our map when you book and confirm it on our first visit.
+          estimate your size from our map when you book and confirm it on our first visit. See <a href="#yards">Standard or large yard?</a> for pictures.
         </>
       ),
     },
@@ -244,6 +245,16 @@ export default async function HomePage() {
                 Check open weeks
               </Link>
             </div>
+          </div>
+        </section>
+
+        <section className="section" id="yards" aria-labelledby="yards-title">
+          <div className="wrap">
+            <div className="section-head">
+              <h2 id="yards-title">Standard or large yard?</h2>
+              <p className="lead">Bigger yards take longer to cut, so the regular price depends on your yard size. Here&apos;s how to tell which one you have.</p>
+            </div>
+            <YardSizes standard={p.regularResidential} large={p.regularResidential + p.largeYardExtra} prebook={p.prebookResidentialFirst} />
           </div>
         </section>
 

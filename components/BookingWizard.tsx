@@ -262,7 +262,10 @@ export function BookingWizard({ initial }: { initial: Availability }) {
                       <b>Standard yard.</b> Regular cuts are {money(p.regularResidential)}.
                     </>
                   )}{" "}
-                  We confirm the size on our first visit.
+                  We confirm the size on our first visit.{" "}
+                  <a href="/#yards" target="_blank" rel="noopener">
+                    What&apos;s the difference?
+                  </a>
                 </div>
               )}
             </div>
