@@ -9,7 +9,7 @@ const robots = { index: false, follow: false };
 
 /** The dashboard's app settings are only handed out once the owner has signed in. */
 export async function generateMetadata(): Promise<Metadata> {
-  return (await isAdmin()) ? { title: "Owner dashboard", robots, manifest: "/manifest.webmanifest" } : { title: "Owner dashboard", robots, manifest: null };
+  return (await isAdmin()) ? { title: "Owner dashboard", robots, manifest: "/manifest.webmanifest", icons: { apple: "/owner-icon-192.png" } } : { title: "Owner dashboard", robots, manifest: null };
 }
 
 export default async function AdminPage() {
