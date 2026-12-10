@@ -90,7 +90,8 @@ export function BookingWizard({ initial }: { initial: Availability }) {
   }, [step]);
 
   // Pre-booking: opening week, unless it has started (then the customer picks the week for their first cut).
-  const pickWeek = mode === "regular" || (mode === "prebook" && avail.prebook.pickWeek);
+  const pickWeek = mode === "regular" || (mode === "prebook" && avail.prebook.pickWeek && avail.regularOpen);
+  const prebookQueued = mode === "prebook" && avail.prebook.pickWeek && !avail.regularOpen;
   const weeksChosen = mode === "prebook" && !avail.prebook.pickWeek ? [avail.prebook.week] : pickWeek && week ? [week] : [];
   const quote = useMemo(
     () => buildQuote({ customerType: form.customerType, plan, weeks: weeksChosen, cutCount, addons }, { prices: p }),
@@ -354,7 +355,13 @@ export function BookingWizard({ initial }: { initial: Availability }) {
                   </b>
                 </p>
                 <ul>
-                  <li>{avail.prebook.pickWeek ? "Cut 1: the week you pick below." : `Cut 1: the opening week, ${avail.prebook.label}.`}</li>
+                  <li>
+                    {prebookQueued
+                      ? "Cut 1: booked for you in the first open week once the regular season opens. We'll email you your week."
+                      : avail.prebook.pickWeek
+                        ? "Cut 1: the week you pick below."
+                        : `Cut 1: the opening week, ${avail.prebook.label}.`}
+                  </li>
                   <li>Cut 2: already paid for. You pick its week any time after the opening week. It shows as $0 when you book it.</li>
                 </ul>
               </div>
@@ -557,7 +564,7 @@ export function BookingWizard({ initial }: { initial: Availability }) {
           <div className="line">
             <span>
               {quote.credits} prepaid cut{quote.credits === 1 ? "" : "s"}
-              <small style={{ display: "block", opacity: 0.8 }}>{mode === "list" ? "Scheduled from week 2" : "You pick the weeks later"}</small>
+              <small style={{ display: "block", opacity: 0.8 }}>{mode === "list" || prebookQueued ? "First one scheduled when the season opens" : "You pick the weeks later"}</small>
             </span>
             <span>{money(quote.credits * quote.creditValue)}</span>
           </div>

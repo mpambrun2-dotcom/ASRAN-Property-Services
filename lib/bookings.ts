@@ -46,10 +46,11 @@ export function prebookHomes(bookings: Booking[]): Set<string> {
 /**
  * Pre-booking ($40) stays open until 100 homes have it, even after the regular season opens.
  * Before the opening week starts, the first cut is in the opening week. Once the opening week has started,
- * the customer picks a week for their first cut (that needs the regular weeks to be open).
+ * the customer picks a week for their first cut, or, if the regular weeks aren't open yet, it's booked
+ * automatically in the first week with room when the owner opens them.
  */
 export function prebookOpen(settings: Settings, bookings: Booking[], today: string) {
-  return prebookHomes(bookings).size < settings.homeCap && (today < firstWeek(settings) || settings.regularOpen);
+  return prebookHomes(bookings).size < settings.homeCap && today <= settings.calendarEnd;
 }
 
 /** Pre-booking customers pick the week for their first cut (the opening week has already started). */
@@ -241,6 +242,7 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
       if (!prebookOpen(settings, bookings, today))
         throw new BookingError(`Pre-booking is full. Cuts are now ${money(cutPrice(input.customerType, "one-time", settings))}.`, "prebookFull");
       if (!prebookPicksWeek(settings, today)) weeks = [w1];
+      else if (!settings.regularOpen) queued = true; // first $40 cut booked when the regular season opens
       else {
         // Opening week has started: the first $40 cut goes in a week the customer picks.
         const open = regularWeeks(settings, today);
@@ -315,7 +317,9 @@ export async function createBooking(input: CreateInput, now = new Date()): Promi
           at: nowIso,
           event:
             (plan === "prebook"
-              ? `Pre-booking created: week of ${weekLabel(weeks[0], { year: true })} plus 1 prepaid cut.`
+              ? weeks.length
+                ? `Pre-booking created: week of ${weekLabel(weeks[0], { year: true })} plus 1 prepaid cut.`
+                : `Pre-booking created ($40 cuts): first cut booked automatically when the regular season opens, plus 1 prepaid cut.`
               : queued
                 ? `Booked at the regular price after pre-booking filled: ${quote.cutCount} cut(s), to be scheduled from week 2 when the regular season opens.`
                 : `Booked: week of ${weekLabel(weeks[0], { year: true })}${quote.credits ? ` plus ${quote.credits} prepaid cut(s)` : ""}.`) +
