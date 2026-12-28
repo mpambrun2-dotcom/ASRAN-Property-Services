@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SiteFooter } from "@/components/SiteFooter";
+import { PrizeDraw } from "@/components/PrizeDraw";
 import { ServiceArea } from "@/components/ServiceArea";
 import { YardSizes } from "@/components/YardSizes";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -175,6 +176,8 @@ export default async function HomePage() {
             </div>
           </div>
         </section>
+
+        {prebook && <PrizeDraw />}
 
         <section className="section" id="how" aria-labelledby="how-title">
           <div className="wrap">

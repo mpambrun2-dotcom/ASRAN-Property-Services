@@ -623,3 +623,14 @@ table.admin-table tr.clickable:hover td { background: #f6f9f2; }
 .email-list li::before { content: counter(mail); position: absolute; left: 0; top: 0; width: 36px; height: 36px; border-radius: 50%; background: var(--gold); color: var(--spruce); display: grid; place-items: center; font-weight: 700; }
 .email-list h3 { margin: 0 0 4px; }
 .email-list p { margin: 0; color: var(--ink-2); }
+
+/* Early Booking Draw */
+.draw-top { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 48px; align-items: center; }
+.draw-top img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-lg); border: 2px solid var(--gold); }
+.draw-name { color: var(--straw); font-weight: 700; margin: 0 0 8px; }
+.prizes { list-style: none; margin: 40px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+.prizes img { width: 100%; aspect-ratio: 7 / 5; object-fit: contain; background: #f7f2e6; border-radius: var(--r-sm); }
+.prizes h3 { margin: 12px 0 4px; font-size: var(--t-md); }
+.prizes p, .draw-note { color: #c8d4c3; margin: 0; font-size: var(--t-sm); }
+.draw-note { margin-top: 24px; }
+@media (max-width: 800px) { .draw-top { grid-template-columns: 1fr; gap: 28px; } .prizes { grid-template-columns: repeat(2, 1fr); } }
