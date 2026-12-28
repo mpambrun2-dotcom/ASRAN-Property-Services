@@ -1,17 +1,6 @@
 import { BUSINESS, type Settings } from "./config";
 import type { BookedCut, BookingPlan, CustomerType } from "./types";
 
-/** Instant when pre-booking pricing ends (opening day at openingTime, Saskatchewan time). */
-export function openingInstant(settings: Settings): Date | null {
-  if (!settings.openingDay) return null;
-  return new Date(`${settings.openingDay}T${settings.openingTime}:00${BUSINESS.utcOffset}`);
-}
-
-/** Pre-booking until the owner opens the regular season. */
-export function currentPhase(settings: Pick<Settings, "regularOpen">): "prebook" | "regular" {
-  return settings.regularOpen ? "regular" : "prebook";
-}
-
 /** Normalizes a house number so "12 a", "#12A" and "12-A" count as the same home. */
 export function normalizeHouseNumber(value: string): string {
   return value.toUpperCase().replace(/^#/, "").replace(/[^A-Z0-9]/g, "");
@@ -20,9 +9,9 @@ export function normalizeHouseNumber(value: string): string {
 export type QuoteInput = {
   customerType: CustomerType;
   plan: BookingPlan;
-  /** Weeks booked now (Mondays). Pre-booking: week 1. One-time: one week. Prepaid: the first week (or none if queued). */
+  /** Week booked now (Monday): the one week, or the first week of a prepaid plan. */
   weeks: string[];
-  /** Total number of cuts being paid for (prepaid plan). Pre-booking is always 2, one-time is always 1. */
+  /** Total number of cuts being paid for (prepaid plan). Pre-booking and one-time are always 1. */
   cutCount: number;
   addons: { trim: boolean; blow: boolean };
   yard?: "standard" | "large";
@@ -41,19 +30,19 @@ export type Quote = {
   addonPerCut: number;
 };
 
-/** Price of one cut. Large home yards pay the extra at the regular price; pre-booking and businesses don't change. */
+/** Price of one cut. Large home yards pay more; businesses have one price. */
 export function cutPrice(customerType: CustomerType, plan: BookingPlan, settings: Pick<Settings, "prices">, yard: "standard" | "large" = "standard") {
   const p = settings.prices;
-  if (plan === "prebook") return customerType === "business" ? p.prebookBusiness : p.prebookResidentialFirst;
-  if (customerType === "business") return p.regularBusiness;
-  return p.regularResidential + (yard === "large" ? (p.largeYardExtra ?? 10) : 0);
+  if (customerType === "business") return plan === "prebook" ? p.prebookBusiness : p.regularBusiness;
+  if (plan === "prebook") return yard === "large" ? p.prebookLargeYard : p.prebookResidentialFirst;
+  return p.regularResidential + (yard === "large" ? p.largeYardExtra : 0);
 }
 
 export function buildQuote(input: QuoteInput, settings: Pick<Settings, "prices">): Quote {
   const p = settings.prices;
   const addonPerCut = (input.addons.trim ? p.addonTrim : 0) + (input.addons.blow ? p.addonBlow : 0);
   const basePrice = cutPrice(input.customerType, input.plan, settings, input.yard);
-  const cutCount = input.plan === "prebook" ? 2 : input.plan === "one-time" ? 1 : Math.max(1, Math.floor(input.cutCount));
+  const cutCount = input.plan !== "prepaid" ? 1 : Math.max(1, Math.floor(input.cutCount));
   const weeks = [...new Set(input.weeks)].sort().slice(0, cutCount);
   const tier: BookedCut["priceTier"] = input.plan === "prebook" ? (input.customerType === "business" ? "prebook" : "first") : "regular";
   const cuts: BookedCut[] = weeks.map((date) => ({ date, basePrice, priceTier: tier, addonTotal: addonPerCut, total: basePrice + addonPerCut, status: "scheduled" }));
@@ -121,15 +110,6 @@ export function prettyDateTime(iso: string): string {
   });
 }
 
-/** Whether customers may request this date at all (season window, operating days, blackout, not in the past). */
-export function isBookableDate(date: string, settings: Settings, now = new Date()): boolean {
-  if (date < settings.calendarStart || date > settings.calendarEnd) return false;
-  if (!settings.operatingDays.includes(weekday(date))) return false;
-  if (settings.blackoutDates.includes(date)) return false;
-  if (date <= todayInSask(now)) return false;
-  return true;
-}
-
 /** "May 3 - 7" style label for a week (Mon-Fri). */
 export function weekLabel(monday: string, opts: { year?: boolean } = {}) {
   const fri = addDays(monday, 4);
@@ -137,4 +117,12 @@ export function weekLabel(monday: string, opts: { year?: boolean } = {}) {
   const sameMonth = monday.slice(5, 7) === fri.slice(5, 7);
   const b = parseDate(fri).toLocaleDateString("en-CA", sameMonth ? { day: "numeric", timeZone: "UTC" } : { month: "short", day: "numeric", timeZone: "UTC" });
   return `${a} - ${b}${opts.year ? `, ${monday.slice(0, 4)}` : ""}`;
+}
+
+/** "May 3 - 14, 2027" style label for a run of weeks (first Monday to last Friday). */
+export function weeksLabel(firstMonday: string, lastMonday: string) {
+  const fri = addDays(lastMonday, 4);
+  const day = (d: string, o: Intl.DateTimeFormatOptions) => parseDate(d).toLocaleDateString("en-CA", { ...o, timeZone: "UTC" });
+  const sameMonth = firstMonday.slice(5, 7) === fri.slice(5, 7);
+  return `${day(firstMonday, { month: "short", day: "numeric" })} - ${day(fri, sameMonth ? { day: "numeric" } : { month: "short", day: "numeric" })}, ${firstMonday.slice(0, 4)}`;
 }

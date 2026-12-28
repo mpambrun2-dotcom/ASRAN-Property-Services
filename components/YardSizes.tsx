@@ -1,7 +1,7 @@
 import { money } from "@/lib/pricing";
 
 /** Explains standard vs large yards to customers, with a top-down diagram of each. */
-export function YardSizes({ standard, large, prebook }: { standard: number; large: number; prebook: number }) {
+export function YardSizes({ standard, large, prebookStandard, prebookLarge }: { standard: number; large: number; prebookStandard: number; prebookLarge: number }) {
   return (
     <div className="yards">
       <div className="yard-cards">
@@ -30,7 +30,10 @@ export function YardSizes({ standard, large, prebook }: { standard: number; larg
       </div>
       <ul className="yard-notes">
         <li>
-          <b>Pre-booking is {money(prebook)} a cut for every yard size.</b> The large-yard price only applies at the regular price.
+          <b>
+            While pre-booking lasts, standard yards are {money(prebookStandard)} a cut and large yards are {money(prebookLarge)}.
+          </b>{" "}
+          The prices above are for the rest of the season.
         </li>
         <li>When you tap your house on the booking map, we show you your yard size and price before you pay.</li>
         <li>We estimate the size from our map, then confirm it on our first visit.</li>

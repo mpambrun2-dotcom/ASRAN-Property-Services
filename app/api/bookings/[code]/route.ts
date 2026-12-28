@@ -17,7 +17,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
   let weeks: { week: string; label: string; spots: number }[] = [];
   if (pub.canSchedule && new URL(request.url).searchParams.get("weeks") === "1") {
     const all = await loadAll();
-    weeks = publicAvailability(all.settings, all.bookings, all.locks, { weeks: true }).weeks;
+    weeks = publicAvailability(all.settings, all.bookings, all.locks, {
+      home: booking.lat != null && booking.lng != null ? { zoneId: booking.zoneId, lat: booking.lat, lng: booking.lng, large: booking.yard === "large" } : undefined,
+    }).weeks;
   }
   return NextResponse.json({ booking: pub, weeks }, { headers: { "Cache-Control": "no-store" } });
 }
@@ -29,7 +31,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
   if (body.action !== "schedule" || !body.week) return NextResponse.json({ error: "Please choose a week." }, { status: 400 });
   try {
     const b = await scheduleCredit(code.toUpperCase(), body.week, "customer");
-    await sendWeekBooked(b, body.week, "credit");
+    await sendWeekBooked(b, body.week);
     await fillConfirmedDays(b.code).catch((e) => console.error("[fill]", e));
     await refreshAlerts().catch((e) => console.error("[alerts]", e));
     return NextResponse.json({ booking: toPublic(b, await getSettings()) });

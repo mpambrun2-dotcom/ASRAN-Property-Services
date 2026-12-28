@@ -115,9 +115,8 @@ export function BookingStatus({ initial, isNew }: { initial: PublicBooking; isNe
             </p>
             <h1 style={{ fontSize: "2rem" }}>You're booked</h1>
             <p style={{ margin: 0 }}>
-              {b.queued
-                ? "You're on the list for week 2 onward. We'll email you your week as soon as the regular season opens."
-                : "Your cuts are confirmed. We'll email you your exact day once each week's route is set. Thank you for supporting a local Indigenous-owned business."}
+              Your cuts are confirmed. We&apos;ll email you your exact day once each week&apos;s route is set. Thank you for supporting a local Indigenous-owned
+              business.
             </p>
           </>
         )}
@@ -221,7 +220,7 @@ export function BookingStatus({ initial, isNew }: { initial: PublicBooking; isNe
                   <b>
                     {b.credits} prepaid cut{b.credits === 1 ? "" : "s"}
                   </b>{" "}
-                  - {b.queued ? "scheduled from week 2 once the regular season opens" : `you pick ${b.credits === 1 ? "its week" : "their weeks"}${b.prebooked ? " (any week after the opening week)" : ""}`}
+                  - you pick {b.credits === 1 ? "its week" : "their weeks"}
                 </td>
                 <td>Paid</td>
               </tr>
@@ -239,13 +238,13 @@ export function BookingStatus({ initial, isNew }: { initial: PublicBooking; isNe
             </tr>
           </tbody>
         </table>
-        {b.status === "confirmed" && b.credits > 0 && !b.queued && (
+        {b.canSchedule && (
           <div className="week-offer" style={{ marginTop: 18 }}>
             <h3>Book your next prepaid cut</h3>
-            {!b.canSchedule ? (
-              <p>The weeks after the opening week aren&apos;t open yet. We&apos;ll email you as soon as you can pick your week.</p>
-            ) : !weeks ? (
+            {!weeks ? (
               <p>Loading weeks...</p>
+            ) : !weeks.some((w) => !b.cuts.some((c) => c.date === w.week)) ? (
+              <p>You&apos;re already booked for every week that&apos;s open. The next week opens when this one fills up, so check back here.</p>
             ) : (
               <>
                 <p>It&apos;s already paid for, so it shows as $0. Pick a week:</p>
