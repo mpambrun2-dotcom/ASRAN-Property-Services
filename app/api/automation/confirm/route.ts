@@ -26,7 +26,9 @@ export async function GET(request: Request) {
   });
 }
 
-async function confirm({ code, amount, senderEmail, messageHasCode, reference }: ConfirmInput) {
+async function confirm({ code: rawCode, amount, senderEmail, messageHasCode, reference }: ConfirmInput) {
+  // Customers sometimes type the code in lower case in their e-transfer message.
+  const code = (rawCode ?? "").trim().toUpperCase();
   if (!code) return NextResponse.json({ error: "Missing code." }, { status: 400 });
   const booking = await getBooking(code);
   if (!booking) return NextResponse.json({ error: "Booking not found." }, { status: 404 });

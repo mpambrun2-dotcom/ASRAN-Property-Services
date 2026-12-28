@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 const cell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 
-/** Route sheet: one row per scheduled cut. ?date=YYYY-MM-DD for a single day. */
+/** Route sheet: one row per scheduled cut. ?date=YYYY-MM-DD for the homes confirmed for that day. */
 export async function GET(request: Request) {
   if (!(await isAdmin())) return new Response("Not signed in.", { status: 401 });
   const date = new URL(request.url).searchParams.get("date");
@@ -14,8 +14,9 @@ export async function GET(request: Request) {
   for (const b of bookings) {
     if (b.status === "cancelled" || b.status === "expired") continue;
     for (const c of b.cuts) {
-      if (date && c.date !== date) continue;
-      rows.push([c.date, b.houseNumberDisplay, b.area, b.name, b.businessName, b.phone, b.email, b.customerType, b.addons.trim ? "Yes" : "", b.addons.blow ? "Yes" : "", String(c.total), c.status ?? "scheduled", b.status, b.workerId, b.directions, b.code]);
+      // A day's sheet lists the homes confirmed for that day (customers book a week; the day is set when it's confirmed).
+      if (date && c.serviceDate !== date) continue;
+      rows.push([c.serviceDate ?? `Week of ${c.date}`, b.houseNumberDisplay, b.area, b.name, b.businessName, b.phone, b.email, b.customerType, b.addons.trim ? "Yes" : "", b.addons.blow ? "Yes" : "", String(c.total), c.status ?? "scheduled", b.status, b.workerId, b.directions, b.code]);
     }
   }
   rows.sort((a, b) => (a === rows[0] ? -1 : b === rows[0] ? 1 : (a[0] + a[2] + a[1]).localeCompare(b[0] + b[2] + b[1], undefined, { numeric: true })));
