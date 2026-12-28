@@ -44,9 +44,8 @@ function cutRows(b: Booking) {
   const credits = b.credits ?? 0;
   if (credits)
     rows.push(
-      `<tr><td ${td}>${credits} prepaid cut${credits === 1 ? "" : "s"} - you pick ${credits === 1 ? "its week" : "their weeks"} later${b.prebooked ? " (any week after week 1)" : ""}</td><td ${tdR}>${b.creditValue ? money(b.creditValue * credits) : ""}</td></tr>`,
+      `<tr><td ${td}>${credits} prepaid cut${credits === 1 ? "" : "s"} - you pick ${credits === 1 ? "its week" : "their weeks"} later</td><td ${tdR}>${b.creditValue ? money(b.creditValue * credits) : ""}</td></tr>`,
     );
-  if (b.queued) rows.unshift(`<tr><td colspan="2" ${td}>Scheduled from week 2 once the regular season opens. We'll email you your week.</td></tr>`);
   return rows.join("");
 }
 
@@ -61,7 +60,7 @@ function shell(title: string, body: string) {
 export async function sendBookingCreated(b: Booking, settings: Settings) {
   const link = `${siteUrl}/book/${b.code}`;
   const customerBody = `<p>Hi ${esc(b.name)},</p>
-<p>Your booking is <b>on hold for ${settings.holdHours} hours</b> (until ${prettyDateTime(b.holdExpiresAt!)}). To secure them, send an Interac e-transfer:</p>
+<p>Your booking is <b>on hold for ${settings.holdHours} hours</b> (until ${prettyDateTime(b.holdExpiresAt!)}). To secure it, send an Interac e-transfer:</p>
 <table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid #e5e0d0;margin:10px 0">
 <tr><td style="padding:8px 10px">Send to</td><td style="padding:8px 10px"><b>${settings.etransferEmail}</b></td></tr>
 <tr><td style="padding:8px 10px">Exact amount</td><td style="padding:8px 10px"><b>${money(b.total)}</b></td></tr>
@@ -82,7 +81,7 @@ export async function sendBookingCreated(b: Booking, settings: Settings) {
     ),
     send(
       ownerEmail,
-      `${b.plan === "prebook" ? "New pre-booking" : b.queued ? "New $55 booking (week 2 list)" : b.loyalty ? "New loyalty booking" : "New booking"}: #${b.houseNumberDisplay} - ${money(b.total)} - ${b.code}`,
+      `${b.plan === "prebook" ? "New pre-booking" : b.loyalty ? "New loyalty booking" : "New booking"}: #${b.houseNumberDisplay} - ${money(b.total)} - ${b.code}`,
       shell(
         "New booking - watch for e-transfer",
         `<p><b>${esc(b.name)}</b>${b.businessName ? ` (${esc(b.businessName)})` : ""} - house #${esc(b.houseNumberDisplay)} - ${esc(b.area)}<br>
@@ -140,13 +139,13 @@ export async function sendRainMoved(b: Booking, date: string) {
   return send(b.email, `Rain delay: your ASRAN cut moved to ${day}`, shell("Rain delay - new cut day", body), ownerEmail);
 }
 
-/** Sent when a prepaid cut is booked into a week (by the customer, the owner, or when the regular season opens). */
-export async function sendWeekBooked(b: Booking, week: string, reason: "credit" | "season") {
+/** Sent when a prepaid cut is booked into a week (by the customer or the owner). */
+export async function sendWeekBooked(b: Booking, week: string) {
   const left = b.credits ?? 0;
   const body = `<p>Hi ${esc(b.name)},</p>
-<p>${reason === "season" ? "The regular season is open, and your first cut" : "Your prepaid cut"} is booked for the <b>week of ${weekLabel(week, { year: true })}</b> (house #${esc(b.houseNumberDisplay)}). Nothing to pay - it's already paid.</p>
+<p>Your prepaid cut is booked for the <b>week of ${weekLabel(week, { year: true })}</b> (house #${esc(b.houseNumberDisplay)}). Nothing to pay - it's already paid.</p>
 <p>We'll email you the exact day once that week's routes are planned.</p>
-${left ? `<p>You have <b>${left} prepaid cut${left === 1 ? "" : "s"}</b> left. Pick ${left === 1 ? "its week" : "their weeks"} any time: <a href="${siteUrl}/book/${b.code}">your booking page</a>.</p>` : ""}`;
+${left ? `<p>You have <b>${left} prepaid cut${left === 1 ? "" : "s"}</b> left. Pick ${left === 1 ? "its week" : "their weeks"} as new weeks open: <a href="${siteUrl}/book/${b.code}">your booking page</a>.</p>` : ""}`;
   return send(b.email, `Booked: week of ${weekLabel(week)} (${b.code})`, shell("Your week is booked", body), ownerEmail);
 }
 

@@ -30,10 +30,8 @@ export const WORKERS: Worker[] = [
 
 export type Settings = {
   seasonYear: number;
-  /** Opening day (YYYY-MM-DD). Until it is set, pre-booking prices stay in effect. */
-  openingDay: string | null;
-  /** Local time (America/Regina) when pre-booking prices end on opening day. */
-  openingTime: string;
+  /** Which set of offer rules the saved settings were written for (see mergeSettings). */
+  offerVersion: number;
   /** First and last dates customers can request on the booking calendar. */
   calendarStart: string;
   calendarEnd: string;
@@ -41,26 +39,24 @@ export type Settings = {
   operatingDays: number[];
   /** Maximum cuts that can be booked on any one day. */
   dailyCapacity: number;
-  /** Pre-booking limit: number of homes that can pre-book week 1 at $40. */
+  /** Pre-booking limit: number of cuts sold at the pre-booking price. */
   homeCap: number;
+  /** How many weeks from the start of the season are sold at the pre-booking price. */
+  prebookWeeks: number;
   /** How long an unpaid booking holds its spot. */
   holdHours: number;
   maxCutsPerBooking: number;
   etransferEmail: string;
   bookingOpen: boolean;
-  /** Regular season ($55 weeks after week 1) is open for booking. Only the owner opens it. */
-  regularOpen: boolean;
-  regularOpenedAt: string | null;
   prices: {
-    prebookResidentialFirst: number; // first cuts per house number before opening day
-    prebookResidentialFirstCount: number; // how many cuts get the first-cut price
-    prebookResidentialAfter: number;
+    prebookResidentialFirst: number; // standard home yard, pre-booking weeks
+    prebookLargeYard: number; // large home yard, pre-booking weeks
     prebookBusiness: number;
     regularResidential: number;
     regularBusiness: number;
     addonTrim: number;
     addonBlow: number;
-    /** Extra per cut for a large yard at the regular price (homes). Pre-booking stays the same for every yard. */
+    /** Extra per cut for a large home yard at the regular price. */
     largeYardExtra: number;
   };
   /** Dates closed for booking (holidays, ceremonies, equipment days). */
@@ -77,10 +73,11 @@ export type Settings = {
   homeBase: [number, number];
 };
 
+export const OFFER_VERSION = 2;
+
 export const DEFAULT_SETTINGS: Settings = {
   seasonYear: 2027,
-  openingDay: null,
-  openingTime: "07:00",
+  offerVersion: OFFER_VERSION,
   calendarStart: "2027-05-03",
   calendarEnd: "2027-10-15",
   operatingDays: [1, 2, 3, 4, 5],
@@ -89,23 +86,21 @@ export const DEFAULT_SETTINGS: Settings = {
   maxDayMinutes: 720,
   lockTime: "06:00",
   homeBase: [53.645, -109.957], // Sesame Street area - set the exact spot in Settings
-  homeCap: 100,
+  homeCap: 200,
+  prebookWeeks: 2,
   holdHours: 6,
   maxCutsPerBooking: 24,
   etransferEmail: "ASRANproperty@hotmail.com",
   bookingOpen: true,
-  regularOpen: false,
-  regularOpenedAt: null,
   prices: {
     prebookResidentialFirst: 40,
-    prebookResidentialFirstCount: 2,
-    prebookResidentialAfter: 55,
+    prebookLargeYard: 65,
     prebookBusiness: 60,
     regularResidential: 55,
     regularBusiness: 60,
     addonTrim: 5,
     addonBlow: 5,
-    largeYardExtra: 10,
+    largeYardExtra: 20,
   },
   blackoutDates: [],
   zones: DEFAULT_ZONES,

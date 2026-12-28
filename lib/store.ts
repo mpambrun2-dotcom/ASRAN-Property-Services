@@ -74,10 +74,17 @@ export async function getSettings(): Promise<Settings> {
 
 export function mergeSettings(stored: Partial<Settings> | null): Settings {
   if (!stored) return structuredClone(DEFAULT_SETTINGS);
+  // Settings saved under the old offer (100 homes, 2 cuts for $80) take the new offer's numbers once.
+  const d = DEFAULT_SETTINGS;
+  const newOffer = stored.offerVersion !== d.offerVersion;
+  const prices = { ...d.prices, ...(stored.prices ?? {}) };
   return {
-    ...DEFAULT_SETTINGS,
+    ...d,
     ...stored,
-    prices: { ...DEFAULT_SETTINGS.prices, ...(stored.prices ?? {}) },
+    ...(newOffer ? { offerVersion: d.offerVersion, homeCap: d.homeCap, prebookWeeks: d.prebookWeeks } : {}),
+    prices: newOffer
+      ? { ...prices, prebookResidentialFirst: d.prices.prebookResidentialFirst, prebookLargeYard: d.prices.prebookLargeYard, regularResidential: d.prices.regularResidential, largeYardExtra: d.prices.largeYardExtra }
+      : prices,
     zones: Array.isArray(stored.zones) && stored.zones.length ? stored.zones : structuredClone(DEFAULT_SETTINGS.zones),
   };
 }

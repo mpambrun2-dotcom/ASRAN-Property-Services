@@ -1,6 +1,6 @@
 import "server-only";
 import { WORKERS } from "./config";
-import { BookingError, loadAll, placeQueued, scheduleCredit, updateBooking } from "./bookings";
+import { BookingError, scheduleCredit, updateBooking } from "./bookings";
 import { sendBookingConfirmed, sendWeekBooked } from "./email";
 import { syncHomeFromBooking } from "./homes-server";
 import { fillConfirmedDays, refreshAlerts } from "./schedule";
@@ -23,7 +23,7 @@ export async function applyAction(code: string, action: AdminAction): Promise<Bo
   if (action.type === "scheduleCredit") {
     try {
       const b = await scheduleCredit(code, action.week, "owner");
-      await sendWeekBooked(b, action.week, "credit");
+      await sendWeekBooked(b, action.week);
       await fillConfirmedDays(code);
       await refreshAlerts();
       return b;
@@ -92,21 +92,6 @@ export async function applyAction(code: string, action: AdminAction): Promise<Bo
     }
   }
   if (updated && notifyConfirmed) await sendBookingConfirmed(updated, await getSettings());
-  // Paid after pre-booking filled and the season is already open: give them their first week now.
-  let result = updated;
-  if (updated && action.type === "confirm" && updated.queued) {
-    const placed = await withLock(async () => {
-      const { settings, bookings, locks } = await loadAll();
-      const fresh = bookings.find((x) => x.code === code);
-      const u = fresh ? placeQueued(fresh, { settings, bookings, locks }) : null;
-      if (u) await saveBooking(u);
-      return u;
-    });
-    if (placed) {
-      await sendWeekBooked(placed, placed.cuts[placed.cuts.length - 1].date, "season");
-      result = placed;
-    }
-  }
   // Remember the size on the housing map so this home's next bookings are priced right.
   if (updated && action.type === "yard" && updated.homeId) {
     await withLock(async () => {
@@ -117,5 +102,5 @@ export async function applyAction(code: string, action: AdminAction): Promise<Bo
   }
   if (updated && action.type === "confirm") await fillConfirmedDays(code).catch((e) => console.error("[fill]", e));
   if (updated && (action.type === "confirm" || action.type === "cancel" || action.type === "reopen" || action.type === "cutStatus" || action.type === "yard")) await refreshAlerts().catch((e) => console.error("[alerts]", e));
-  return result;
+  return updated;
 }

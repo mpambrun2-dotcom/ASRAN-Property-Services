@@ -15,6 +15,7 @@ export function SiteFooter() {
         <div>
           <h4>Booking</h4>
           <Link href="/book">Pre-book 2027 cuts</Link>
+          <Link href="/how-booking-works">How booking works</Link>
           <Link href="/book/find">Check a booking</Link>
           <Link href="/#pricing">Prices</Link>
           <Link href="/#faq">Booking terms</Link>

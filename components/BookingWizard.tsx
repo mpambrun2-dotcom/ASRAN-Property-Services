@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { Availability } from "@/lib/bookings";
-import { buildQuote, money, weekLabel } from "@/lib/pricing";
+import { buildQuote, cutPrice, money, weekLabel } from "@/lib/pricing";
 import type { BookingPlan, CustomerType } from "@/lib/types";
 import { zoneLabel } from "@/lib/zones";
 import dynamic from "next/dynamic";
@@ -57,10 +57,9 @@ export function BookingWizard({ initial }: { initial: Availability }) {
   });
   const [pin, setPin] = useState<Pin | null>(null);
   const [showZones, setShowZones] = useState(false);
-  const [plan, setPlan] = useState<BookingPlan>(initial.prebook.open ? "prebook" : "one-time");
+  const [regularPlan, setRegularPlan] = useState<"one-time" | "prepaid">("one-time");
   const [week, setWeek] = useState<string | null>(null);
   const [cutCount, setCutCount] = useState(4);
-  const [acceptRegular, setAcceptRegular] = useState(false);
   const [addons, setAddons] = useState({ trim: false, blow: false });
   const [agreed, setAgreed] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({});
@@ -69,30 +68,31 @@ export function BookingWizard({ initial }: { initial: Availability }) {
   const p = avail.prices;
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
 
-  // Which booking path applies right now.
-  const mode: "prebook" | "list" | "regular" = avail.prebook.open ? "prebook" : avail.regularOpen ? "regular" : "list";
-  useEffect(() => {
-    if (mode === "prebook") setPlan("prebook");
-    else setPlan((pl) => (pl === "prebook" ? "one-time" : pl));
-  }, [mode]);
+  // The week decides the price: pre-booking weeks are one cut each, regular weeks can also be prepaid in bulk.
+  const picked = avail.weeks.find((w) => w.week === week) ?? null;
+  const prebookOnSale = avail.weeks.some((w) => w.prebook);
+  const isPrebook = picked ? picked.prebook : prebookOnSale;
+  const plan: BookingPlan = isPrebook ? "prebook" : regularPlan;
 
   async function refreshAvail() {
     try {
-      const fresh = await fetch("/api/availability", { cache: "no-store" });
-      if (fresh.ok) setAvail(await fresh.json());
+      // Weeks with room for this home (a large yard needs more room than a standard one).
+      const q = pin && form.zoneId ? `?${new URLSearchParams({ zone: form.zoneId, lat: String(pin.lat), lng: String(pin.lng), yard: pin.yard ?? "standard" })}` : "";
+      const res = await fetch(`/api/availability${q}`, { cache: "no-store" });
+      if (!res.ok) return;
+      const fresh = (await res.json()) as Availability;
+      setAvail(fresh);
+      setWeek((w) => (fresh.weeks.some((x) => x.week === w) ? w : null));
     } catch {
       /* keep last known */
     }
   }
-  // Load the regular weeks (with how full each is) when the customer reaches the week step.
+  // Load the weeks on sale (with how full each is) when the customer reaches the week step.
   useEffect(() => {
     if (step === 1) refreshAvail();
   }, [step]);
 
-  // Pre-booking: opening week, unless it has started (then the customer picks the week for their first cut).
-  const pickWeek = mode === "regular" || (mode === "prebook" && avail.prebook.pickWeek && avail.regularOpen);
-  const prebookQueued = mode === "prebook" && avail.prebook.pickWeek && !avail.regularOpen;
-  const weeksChosen = mode === "prebook" && !avail.prebook.pickWeek ? [avail.prebook.week] : pickWeek && week ? [week] : [];
+  const weeksChosen = picked ? [picked.week] : [];
   const quote = useMemo(
     () => buildQuote({ customerType: form.customerType, plan, weeks: weeksChosen, cutCount, addons, yard: pin?.yard }, { prices: p }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -114,8 +114,7 @@ export function BookingWizard({ initial }: { initial: Availability }) {
       if (form.phone.replace(/\D/g, "").length < 10) e.phone = "Enter a 10-digit phone number.";
     }
     if (s === 1) {
-      if (mode === "list" && !acceptRegular) e.week = `Please confirm you want to book at ${money(p.regularResidential)} a cut.`;
-      if (pickWeek && !week) e.week = "Choose your week.";
+      if (!picked) e.week = "Choose your week.";
     }
     if (s === 2 && !agreed) e.agreed = "Please read and accept the booking terms.";
     setErrors(e);
@@ -145,9 +144,8 @@ export function BookingWizard({ initial }: { initial: Availability }) {
           lat: pin?.lat,
           lng: pin?.lng,
           plan,
-          week: pickWeek ? week : null,
+          week,
           cutCount: plan === "prepaid" ? cutCount : 1,
-          acceptRegular,
           addons,
           agreed,
         }),
@@ -155,10 +153,9 @@ export function BookingWizard({ initial }: { initial: Availability }) {
       const data = (await res.json()) as { booking?: { code: string }; error?: string; field?: string };
       if (!res.ok || !data.booking) {
         setSubmitError(data.error ?? "Something went wrong. Please try again.");
-        if (data.field === "week" || data.field === "prebookFull" || data.field === "plan" || data.field === "cutCount") {
-          // e.g. the 100th pre-booking was just taken: show the $55 option.
+        if (data.field === "week" || data.field === "cutCount") {
+          // e.g. the last spot that week was just taken: show what's open now.
           await refreshAvail();
-          if (data.field === "prebookFull") setAcceptRegular(false);
           setStep(1);
         } else if (data.field && data.field !== "agreed") {
           setStep(0);
@@ -198,13 +195,11 @@ export function BookingWizard({ initial }: { initial: Availability }) {
                     <input type="radio" name="customerType" checked={form.customerType === t} onChange={() => set("customerType", t)} />
                     <b>{t === "residential" ? "Home" : "Business"}</b>
                     <small>
-                      {mode === "prebook"
-                        ? t === "residential"
-                          ? `Pre-booking: 2 cuts for ${money(p.prebookResidentialFirst * 2)}`
-                          : `Pre-booking: 2 cuts for ${money(p.prebookBusiness * 2)}`
-                        : t === "residential"
-                          ? `${money(p.regularResidential)} per cut`
-                          : `${money(p.regularBusiness)} per cut`}
+                      {t === "business"
+                        ? `${money(prebookOnSale ? p.prebookBusiness : p.regularBusiness)} per cut`
+                        : prebookOnSale
+                          ? `Pre-booking: ${money(p.prebookResidentialFirst)} per cut, ${money(p.prebookLargeYard)} for a large yard`
+                          : `${money(p.regularResidential)} per cut, ${money(p.regularResidential + p.largeYardExtra)} for a large yard`}
                     </small>
                   </label>
                 ))}
@@ -213,7 +208,7 @@ export function BookingWizard({ initial }: { initial: Availability }) {
             <div className={`field${errors.houseNumber ? " error" : ""}`} style={{ maxWidth: 320 }}>
               <label htmlFor="houseNumber">House number</label>
               <input id="houseNumber" type="text" autoComplete="off" value={form.houseNumber} onChange={(e) => set("houseNumber", e.target.value)} placeholder="e.g. 214" />
-              <div className="hint">As shown on your home. One pre-booking per house number.</div>
+              <div className="hint">As shown on your home. One cut a week per house number.</div>
               {err("houseNumber")}
             </div>
             <div className="field">
@@ -252,16 +247,10 @@ export function BookingWizard({ initial }: { initial: Availability }) {
               {err("pin")}
               {pin && form.customerType === "residential" && (
                 <div className={`callout${pin.yard === "large" ? " warn" : ""}`} style={{ marginTop: 10 }}>
-                  {pin.yard === "large" ? (
-                    <>
-                      <b>Large yard.</b> Your home has more yard than our standard village lots, so regular cuts are {money(p.regularResidential + p.largeYardExtra)} (
-                      {money(p.largeYardExtra)} more). Pre-booking stays {money(p.prebookResidentialFirst)} a cut for every yard.
-                    </>
-                  ) : (
-                    <>
-                      <b>Standard yard.</b> Regular cuts are {money(p.regularResidential)}.
-                    </>
-                  )}{" "}
+                  <b>{pin.yard === "large" ? "Large yard." : "Standard yard."}</b>{" "}
+                  {pin.yard === "large" ? "Your home has more yard than our standard village lots. " : ""}
+                  {prebookOnSale ? `Cuts are ${money(cutPrice("residential", "prebook", { prices: p }, pin.yard))} while pre-booking lasts, then ` : "Cuts are "}
+                  {money(cutPrice("residential", "one-time", { prices: p }, pin.yard))}.{" "}
                   We confirm the size on our first visit.{" "}
                   <a href="/#yards" target="_blank" rel="noopener">
                     What&apos;s the difference?
@@ -361,62 +350,35 @@ export function BookingWizard({ initial }: { initial: Availability }) {
               day&apos;s route is set.
             </p>
 
-            {mode === "prebook" && (
+            {prebookOnSale ? (
               <div className="week-offer">
                 <span className="badge green">
                   {avail.prebook.left} of {avail.prebook.cap} pre-booking spots left
                 </span>
-                <h3>{avail.prebook.pickWeek ? "Pre-booking price" : `Opening week: ${avail.prebook.label}`}</h3>
+                <h3>Pre-booking: {avail.prebook.label}</h3>
                 <p>
-                  <b>
-                    {money(quote.basePrice * 2)} for 2 cuts ({money(quote.basePrice)} each)
-                  </b>
+                  <b>{money(cutPrice(form.customerType, "prebook", { prices: p }, pin?.yard))} a cut.</b> Once these weeks are full, the price goes to{" "}
+                  {money(cutPrice(form.customerType, "one-time", { prices: p }, pin?.yard))} and the next week opens for booking.
                 </p>
-                <ul>
-                  <li>
-                    {prebookQueued
-                      ? "Cut 1: booked for you in the first open week once the regular season opens. We'll email you your week."
-                      : avail.prebook.pickWeek
-                        ? "Cut 1: the week you pick below."
-                        : `Cut 1: the opening week, ${avail.prebook.label}.`}
-                  </li>
-                  <li>Cut 2: already paid for. You pick its week any time after the opening week. It shows as $0 when you book it.</li>
-                </ul>
               </div>
-            )}
-
-            {mode === "list" && (
-              <div className={`week-offer${acceptRegular ? "" : " warn"}`}>
-                <h3>Pre-booking is full</h3>
-                <p>
-                  All {avail.prebook.cap} pre-booking spots are taken. <b>Cuts are now {money(quote.basePrice)} each{pin?.yard === "large" && form.customerType === "residential" ? " for your large yard" : ""}.</b>{" "}
-                  You can book now and pay by e-transfer. We&apos;ll schedule you from week 2 as soon as the regular season opens, and email you your week.
-                </p>
-                <label className="agree" style={{ margin: "10px 0 0" }}>
-                  <input type="checkbox" checked={acceptRegular} onChange={(e) => setAcceptRegular(e.target.checked)} />
-                  <span>Yes, I want to continue at {money(quote.basePrice)} a cut.</span>
-                </label>
-              </div>
-            )}
-
-            {mode === "regular" && (
+            ) : (
               <div className="callout" style={{ marginBottom: 14 }}>
-                <b>Cuts are now {money(quote.basePrice)} each{pin?.yard === "large" && form.customerType === "residential" ? " for your large yard" : ""}.</b> Pre-booking is closed.
+                <b>Cuts are {money(cutPrice(form.customerType, "one-time", { prices: p }, pin?.yard))} each.</b> When a week fills up, the next one opens for booking.
               </div>
             )}
 
-            {mode !== "prebook" && (
+            {!isPrebook && (
               <>
                 <div className="field">
                   <label htmlFor="plan">Booking type</label>
-                  <select id="plan" value={plan} onChange={(e) => setPlan(e.target.value as BookingPlan)}>
+                  <select id="plan" value={regularPlan} onChange={(e) => setRegularPlan(e.target.value as "one-time" | "prepaid")}>
                     <option value="one-time">One-time cut</option>
                     <option value="prepaid">Recurring cuts - pay for several up front</option>
                   </select>
                   <div className="hint">
                     {plan === "one-time"
                       ? "One cut, one week. You can book again any time."
-                      : "Pay for several cuts now. You pick the week for each one whenever you want it, from your booking page."}
+                      : "Pay for several cuts now. You pick the week for each one from your booking page as new weeks open."}
                   </div>
                 </div>
                 {plan === "prepaid" && (
@@ -434,39 +396,39 @@ export function BookingWizard({ initial }: { initial: Availability }) {
               </>
             )}
 
-            {pickWeek && (
-              <div className={`field${errors.week ? " error" : ""}`}>
-                <span className="label">{plan === "prepaid" || plan === "prebook" ? "Week for your first cut" : "Your week"}</span>
-                {avail.weeks.length === 0 ? (
-                  <p className="note">Loading weeks...</p>
-                ) : (
-                  <div className="week-grid" role="radiogroup" aria-label="Weeks">
-                    {avail.weeks.map((w) => {
-                      const state = w.spots <= 0 ? "full" : w.spots <= 6 ? "filling" : "open";
-                      return (
-                        <button
-                          type="button"
-                          key={w.week}
-                          role="radio"
-                          aria-checked={week === w.week}
-                          className={`week-btn ${week === w.week ? "sel" : state}`}
-                          disabled={state === "full" && week !== w.week}
-                          onClick={() => setWeek(w.week)}
-                        >
-                          <b>{w.label}</b>
-                          <span>{state === "full" ? "Full" : week === w.week ? "Selected" : state === "filling" ? `${w.spots} left` : "Open"}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-                {plan === "prepaid" && week && (
-                  <div className="hint">
-                    Your other {cutCount - 1} prepaid cut{cutCount - 1 === 1 ? "" : "s"}: pick {cutCount - 1 === 1 ? "its week" : "their weeks"} any time from your booking page.
-                  </div>
-                )}
-              </div>
-            )}
+            <div className={`field${errors.week ? " error" : ""}`}>
+              <span className="label">{plan === "prepaid" ? "Week for your first cut" : "Your week"}</span>
+              {avail.weeks.length === 0 ? (
+                <p className="note">No weeks are open right now. Please email us and we&apos;ll help.</p>
+              ) : (
+                <div className="week-grid" role="radiogroup" aria-label="Weeks">
+                  {avail.weeks.map((w) => {
+                    const sel = week === w.week;
+                    const filling = w.spots <= 6;
+                    return (
+                      <button
+                        type="button"
+                        key={w.week}
+                        role="radio"
+                        aria-checked={sel}
+                        className={`week-btn ${sel ? "sel" : filling ? "filling" : "open"}`}
+                        onClick={() => setWeek(w.week)}
+                      >
+                        <b>{w.label}</b>
+                        <span>
+                          {sel ? "Selected" : filling ? `${w.spots} left` : "Open"}, {money(cutPrice(form.customerType, w.prebook ? "prebook" : "one-time", { prices: p }, pin?.yard))}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {plan === "prepaid" && week && (
+                <div className="hint">
+                  Your other {cutCount - 1} prepaid cut{cutCount - 1 === 1 ? "" : "s"}: pick {cutCount - 1 === 1 ? "its week" : "their weeks"} from your booking page as new weeks open.
+                </div>
+              )}
+            </div>
             {err("week")}
             {submitError && step === 1 && <div className="form-error">{submitError}</div>}
             <div className="actions">
@@ -514,13 +476,12 @@ export function BookingWizard({ initial }: { initial: Availability }) {
                   Send exactly <b>{money(quote.total)}</b> to <b>{avail.etransferEmail}</b> from <b>{form.email || "the email you entered"}</b>, with your booking code in the message.
                 </li>
                 <li>Your booking is confirmed only after payment is received and matched. You&apos;ll get a confirmation email.</li>
-                {plan === "prebook" && <li>Pre-booking is for the first {avail.prebook.cap} homes, one per house number. Your second cut is prepaid and you pick its week after the opening week.</li>}
-                {plan === "prepaid" && <li>Prepaid cuts are already paid for. Pick the week for each one from your booking page whenever you want it.</li>}
+                {plan === "prebook" && <li>The pre-booking price covers {avail.prebook.label}, up to {avail.prebook.cap} cuts, one a week per house number.</li>}
+                {plan === "prepaid" && <li>Prepaid cuts are already paid for. Pick the week for each one from your booking page as new weeks open.</li>}
                 <li>You book a week. We email you your exact day once that day&apos;s route is set.</li>
                 {form.customerType === "residential" && (
                   <li>
-                    Large yards pay {money(p.largeYardExtra)} more per cut at the regular price (pre-booking is {money(p.prebookResidentialFirst)} for every yard). If your yard
-                    size turns out different, we update it for your future bookings. What you&apos;ve paid doesn&apos;t change.
+                    Large yards cost more per cut. If your yard size turns out different, we update it for your future bookings. What you&apos;ve paid doesn&apos;t change.
                   </li>
                 )}
                 <li>If rain stops us, your cut moves to the next day (weekends included) and we email you. Paid cuts aren&apos;t lost to weather.</li>
@@ -594,12 +555,12 @@ export function BookingWizard({ initial }: { initial: Availability }) {
           <div className="line">
             <span>
               {quote.credits} prepaid cut{quote.credits === 1 ? "" : "s"}
-              <small style={{ display: "block", opacity: 0.8 }}>{mode === "list" || prebookQueued ? "First one scheduled when the season opens" : "You pick the weeks later"}</small>
+              <small style={{ display: "block", opacity: 0.8 }}>You pick the weeks later</small>
             </span>
             <span>{money(quote.credits * quote.creditValue)}</span>
           </div>
         )}
-        {pickWeek && !week && <p className="empty" style={{ marginTop: 12 }}>No week picked yet.</p>}
+        {!week && <p className="empty" style={{ marginTop: 12 }}>No week picked yet.</p>}
         {quote.addonTotal > 0 && (
           <div className="line">
             <span>Includes add-ons</span>
