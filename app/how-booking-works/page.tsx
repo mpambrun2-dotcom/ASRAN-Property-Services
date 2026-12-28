@@ -80,7 +80,7 @@ export default async function HowBookingWorksPage() {
               week fills up, the next one opens for booking.
             </p>
             <p>
-              <b>Early Booking Draw:</b> the draw is for the first 100 newcomers who book. The pre-booking price covers all {a.prebook.cap} spots.
+              <b>Early Booking Draw:</b> the draw is for the first 100 newcomers who book. The draw will be made as soon as the 100 spots are filled. The pre-booking price covers all {a.prebook.cap} spots.
             </p>
             <p>
               Not sure about your yard? <Link href="/#yards">See standard and large yards</Link>
