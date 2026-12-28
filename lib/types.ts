@@ -2,7 +2,7 @@ export type CustomerType = "residential" | "business";
 
 export type BookingStatus = "pending" | "confirmed" | "waitlist" | "expired" | "cancelled";
 
-/** prebook = $80 for 2 cuts (week 1 + one prepaid cut); one-time = a single $55 week; prepaid = several $55 cuts paid up front. */
+/** prebook = one cut in a pre-booking week at the $40 price; one-time = one regular week; prepaid = several regular cuts paid up front. */
 export type BookingPlan = "prebook" | "one-time" | "prepaid";
 
 export type BookedCut = {
@@ -37,7 +37,7 @@ export type Booking = {
   /** True if the person booking owns the home. */
   isHomeowner: boolean;
   homeownerName: string;
-  /** Yard size when booked (standard, or large: +$10 a cut at the regular price, 1.5 spots on a day). */
+  /** Yard size when booked (large yards cost more a cut and take 1.5 spots on a day). */
   yard?: "standard" | "large";
   /** Housing-map home the customer tapped (null if they placed a pin where no home was mapped). */
   homeId: string | null;
@@ -57,12 +57,10 @@ export type Booking = {
   credits?: number;
   /** Value of each prepaid cut (base + add-ons), for records. */
   creditValue?: number;
-  /** One of the first pre-booked homes (week 1 at $40, second cut prepaid). */
+  /** Booked at the pre-booking price. */
   prebooked?: boolean;
   /** Paid for several cuts up front. */
   loyalty?: boolean;
-  /** Booked at $55 after pre-booking filled, before the regular season opened. Gets routed from week 2 once it opens. */
-  queued?: boolean;
   total: number;
   workerId: string;
   notes: string;
@@ -92,9 +90,8 @@ export type PublicBooking = Pick<
   credits: number;
   prebooked: boolean;
   loyalty: boolean;
-  queued: boolean;
   etransferEmail: string;
   holdHours: number;
-  /** Paid, has prepaid cuts left, and the regular weeks are open. */
+  /** Paid and has prepaid cuts left. */
   canSchedule: boolean;
 };

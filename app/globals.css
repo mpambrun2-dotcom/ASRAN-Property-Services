@@ -139,7 +139,7 @@ button, input, select, textarea { font: inherit; }
 .offer .what { font-size: var(--t-md); margin: 12px 0 4px; color: var(--paper); }
 .offer .then { color: #cad6c5; margin: 0; }
 
-/* 100 blades of grass, one per home spot */
+/* Blades of grass, one per pre-booking spot */
 .spots-card h2 { color: var(--paper); font-size: var(--t-lg); margin-bottom: 4px; }
 .spots-card > p { color: #cad6c5; margin: 0 0 18px; }
 .blades { display: grid; grid-template-columns: repeat(50, 1fr); gap: 4px 3px; align-items: end; }
@@ -149,7 +149,7 @@ button, input, select, textarea { font: inherit; }
 .blade.taken { background: linear-gradient(180deg, var(--straw), var(--gold)); }
 .blades-key { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 14px; font-size: var(--t-sm); color: #cad6c5; }
 .blades-key i { display: inline-block; width: 10px; height: 13px; margin-right: 7px; clip-path: polygon(50% 0, 100% 100%, 0 100%); vertical-align: -1px; }
-@media (max-width: 560px) { .blades { grid-template-columns: repeat(25, 1fr); } .blade { height: 34px; } .blade:nth-child(3n) { height: 28px; } }
+@media (max-width: 560px) { .blades { grid-template-columns: repeat(25, 1fr); } .blade { height: 22px; } .blade:nth-child(3n) { height: 18px; } .blade:nth-child(5n + 2) { height: 20px; } }
 
 /* ---------- Sections ---------- */
 .section { padding: 96px 0; }
@@ -613,3 +613,13 @@ table.admin-table tr.clickable:hover td { background: #f6f9f2; }
 .review-card .rs { color: var(--gold); letter-spacing: 2px; font-size: 1.1rem; }
 .review-card blockquote { margin: 8px 0 10px; font-size: 1.05rem; }
 .review-card figcaption { color: var(--ink-2); font-size: var(--t-sm); }
+
+/* How booking works */
+.how-text > * { max-width: 760px; }
+.how-text h3 { margin-top: 28px; }
+.how-text ul { padding-left: 1.2em; }
+.email-list { list-style: none; margin: 28px 0 0; padding: 0; counter-reset: mail; }
+.email-list li { counter-increment: mail; position: relative; padding: 0 0 22px 54px; }
+.email-list li::before { content: counter(mail); position: absolute; left: 0; top: 0; width: 36px; height: 36px; border-radius: 50%; background: var(--gold); color: var(--spruce); display: grid; place-items: center; font-weight: 700; }
+.email-list h3 { margin: 0 0 4px; }
+.email-list p { margin: 0; color: var(--ink-2); }

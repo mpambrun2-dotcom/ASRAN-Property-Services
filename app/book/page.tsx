@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Book your 2027 lawn cuts" };
 
 export default async function BookPage() {
   const { settings, bookings, locks } = await loadAll();
-  const a = publicAvailability(settings, bookings, locks, { weeks: true });
+  const a = publicAvailability(settings, bookings, locks);
   const p = a.prices;
   return (
     <>
@@ -22,12 +22,12 @@ export default async function BookPage() {
               <h1>{a.prebook.open ? `Pre-book your ${a.seasonYear} cuts` : `Book your ${a.seasonYear} cuts`}</h1>
               <p>
                 {a.prebook.open
-                  ? `The first ${a.homeCap} homes get 2 cuts for ${money(p.prebookResidentialFirst * 2)}: the opening week (${a.prebook.label}) plus one prepaid cut.`
-                  : `Cuts are now ${money(p.regularResidential)} each for homes and ${money(p.regularBusiness)} for businesses.`}
+                  ? `The first ${a.prebook.cap} cuts, ${a.prebook.label}, are ${money(p.prebookResidentialFirst)} each, or ${money(p.prebookLargeYard)} for a large yard.`
+                  : `Cuts are now ${money(p.regularResidential)} each, ${money(p.regularResidential + p.largeYardExtra)} for a large yard and ${money(p.regularBusiness)} for businesses.`}
               </p>
             </div>
-            <span className={`badge ${a.prebook.open ? (a.homesLeft > 10 ? "green" : "amber") : "blue"}`}>
-              {a.prebook.open ? `${a.homesLeft} of ${a.homeCap} pre-booking spots left` : a.regularOpen ? "Regular season open" : "Pre-booking full - booking from week 2"}
+            <span className={`badge ${a.prebook.open ? (a.prebook.left > 20 ? "green" : "amber") : "blue"}`}>
+              {a.prebook.open ? `${a.prebook.left} of ${a.prebook.cap} pre-booking spots left` : "Regular season open"}
             </span>
           </div>
         </div>

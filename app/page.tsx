@@ -20,26 +20,25 @@ export default async function HomePage() {
     .sort((x, y) => y.updatedAt.localeCompare(x.updatedAt))
     .slice(0, 6);
   const p = a.prices;
-  const prebook = a.phase === "prebook";
-  const w1 = a.prebook.label;
+  const prebook = a.prebook.open;
 
   const faqs: { q: string; a: React.ReactNode }[] = [
     {
-      q: "How does the $40 pre-booking price work?",
+      q: "How does the pre-booking price work?",
       a: (
         <>
-          The first {a.homeCap} homes pay {money(p.prebookResidentialFirst * 2)} up front for 2 cuts at {money(p.prebookResidentialFirst)} each. Your first cut is in
-          the opening week ({w1}). Your second cut is already paid for, and you pick its week any time after the opening week. One pre-booking per house number.
+          The first {a.prebook.cap} cuts of the season, {a.prebook.label}, are {money(p.prebookResidentialFirst)} each, or {money(p.prebookLargeYard)} for a large
+          yard. You can book one cut a week for each house number. The price lasts until those weeks are full.
         </>
       ),
     },
     {
-      q: "What happens after the first 100 homes?",
+      q: "What happens when pre-booking is full?",
       a: (
         <>
-          Pre-booking closes as soon as {a.homeCap} homes have booked. After that, cuts are {money(p.regularResidential)} each for homes and{" "}
-          {money(p.regularBusiness)} for businesses, starting from week 2. You can book one cut at a time, or pay for several cuts up front and pick each week when
-          you want it.
+          Cuts are {money(p.regularResidential)} each, {money(p.regularResidential + p.largeYardExtra)} for a large yard and {money(p.regularBusiness)} for businesses.
+          Weeks open one at a time: when a week fills up, the next one opens for booking. You can book one cut, or pay for several up front and pick each week as
+          it opens.
         </>
       ),
     },
@@ -47,9 +46,9 @@ export default async function HomePage() {
       q: "Is there a different price for big yards?",
       a: (
         <>
-          Standard yards, about the size of a subdivision lot, are {money(p.regularResidential)} a cut. Larger yards that take more time are{" "}
-          {money(p.regularResidential + p.largeYardExtra)} a cut at the regular price. Pre-booking is {money(p.prebookResidentialFirst)} a cut for every yard size. We
-          estimate your size from our map when you book and confirm it on our first visit. See <a href="#yards">Standard or large yard?</a> for pictures.
+          Yes. A standard yard is about the size of a subdivision lot. Large yards take more time, so they are {money(p.prebookLargeYard)} a cut while pre-booking
+          lasts and {money(p.regularResidential + p.largeYardExtra)} after. We estimate your size from our map when you book and confirm it on our first visit. See{" "}
+          <a href="#yards">Standard or large yard?</a> for pictures.
         </>
       ),
     },
@@ -94,7 +93,7 @@ export default async function HomePage() {
     },
     {
       q: "What if a week is full?",
-      a: "Pick another week. Each week shows how full it is when you book.",
+      a: "You'll see the weeks that are open when you book. When a week fills up, the next one opens.",
     },
     {
       q: "Can I change or cancel my dates?",
@@ -132,9 +131,10 @@ export default async function HomePage() {
                       <sup>$</sup>
                       {p.prebookResidentialFirst}
                     </div>
-                    <p className="what">a cut for the first {a.homeCap} homes: {money(p.prebookResidentialFirst * 2)} for 2 cuts</p>
+                    <p className="what">a cut for the first {a.prebook.cap} cuts, {a.prebook.label}</p>
                     <p className="then">
-                      Opening week {w1}, plus a second prepaid cut. Then {money(p.regularResidential)} a cut.
+                      Large yards {money(p.prebookLargeYard)}. Once those weeks are full, cuts are {money(p.regularResidential)}, or{" "}
+                      {money(p.regularResidential + p.largeYardExtra)} for a large yard.
                     </p>
                   </>
                 ) : (
@@ -144,21 +144,21 @@ export default async function HomePage() {
                       {p.regularResidential}
                     </div>
                     <p className="what">a cut for homes this season</p>
-                    <p className="then">Businesses {money(p.regularBusiness)} a cut.</p>
+                    <p className="then">Large yards {money(p.regularResidential + p.largeYardExtra)}. Businesses {money(p.regularBusiness)}.</p>
                   </>
                 )}
               </div>
 
               <div className="spots-card">
-                <h2>{a.homesLeft > 0 ? `${a.homesLeft} of ${a.homeCap} pre-booking spots left` : `All ${a.homeCap} pre-booking spots are taken`}</h2>
+                <h2>{prebook ? `${a.prebook.left} of ${a.prebook.cap} pre-booking spots left` : "Pre-booking is full"}</h2>
                 <p>
-                  {a.homesLeft > 0
-                    ? `The first ${a.homeCap} homes get 2 cuts for ${money(p.prebookResidentialFirst * 2)}.`
-                    : `You can still book at ${money(p.regularResidential)} a cut from week 2.`}
+                  {prebook
+                    ? `Book your cut for ${a.prebook.label} while spots last.`
+                    : `You can still book at ${money(p.regularResidential)} a cut. A new week opens each time one fills up.`}
                 </p>
-                <div className="blades" role="img" aria-label={`${a.prebook.booked} of ${a.homeCap} pre-booking spots booked`}>
-                  {Array.from({ length: a.homeCap }, (_, i) => (
-                    <span key={i} className={`blade${i < a.prebook.booked ? " taken" : ""}`} />
+                <div className="blades" role="img" aria-label={`${a.prebook.cap - a.prebook.left} of ${a.prebook.cap} pre-booking spots booked`}>
+                  {Array.from({ length: a.prebook.cap }, (_, i) => (
+                    <span key={i} className={`blade${i < a.prebook.cap - a.prebook.left ? " taken" : ""}`} />
                   ))}
                 </div>
                 <div className="blades-key" aria-hidden="true">
@@ -180,7 +180,9 @@ export default async function HomePage() {
           <div className="wrap">
             <div className="section-head">
               <h2 id="how-title">Booking takes about five minutes</h2>
-              <p className="lead">No phone tag. Book from your phone any time, day or night.</p>
+              <p className="lead">
+                No phone tag. Book from your phone any time, day or night. <Link href="/how-booking-works">See every step and the emails you&apos;ll get</Link>
+              </p>
             </div>
             <ol className="steps-line">
               <li>
@@ -205,26 +207,30 @@ export default async function HomePage() {
           <div className="wrap">
             <div className="section-head">
               <h2 id="price-title">{a.seasonYear} prices</h2>
-              <p className="lead">You pay for each cut. Book one week at a time, or pay for several cuts up front and pick your weeks.</p>
+              <p className="lead">You pay for each cut. Weeks open one at a time: when a week fills up, the next one opens for booking.</p>
             </div>
             <div className="price-board">
               <div className={`price-col${prebook ? " now" : ""}`}>
                 {prebook && <span className="tag">Available now</span>}
                 <h3>Pre-booking</h3>
-                <p className="when">First {a.homeCap} homes, opening week {w1}</p>
+                <p className="when">First {a.prebook.cap} cuts, {a.prebook.label}</p>
                 <div className="price-line">
-                  <span>Homes, 2 cuts at {money(p.prebookResidentialFirst)}</span>
-                  <b>{money(p.prebookResidentialFirst * 2)}</b>
+                  <span>Homes, standard yard, per cut</span>
+                  <b>{money(p.prebookResidentialFirst)}</b>
                 </div>
                 <div className="price-line">
-                  <span>Businesses, 2 cuts at {money(p.prebookBusiness)}</span>
-                  <b>{money(p.prebookBusiness * 2)}</b>
+                  <span>Homes, large yard, per cut</span>
+                  <b>{money(p.prebookLargeYard)}</b>
+                </div>
+                <div className="price-line">
+                  <span>Businesses, per cut</span>
+                  <b>{money(p.prebookBusiness)}</b>
                 </div>
               </div>
               <div className={`price-col${!prebook ? " now" : ""}`}>
                 {!prebook && <span className="tag">Current prices</span>}
                 <h3>Regular season</h3>
-                <p className="when">After the first {a.homeCap} homes, from week 2</p>
+                <p className="when">Once pre-booking is full, for the rest of the season</p>
                 <div className="price-line">
                   <span>Homes, standard yard, per cut</span>
                   <b>{money(p.regularResidential)}</b>
@@ -258,9 +264,9 @@ export default async function HomePage() {
           <div className="wrap">
             <div className="section-head">
               <h2 id="yards-title">Standard or large yard?</h2>
-              <p className="lead">Bigger yards take longer to cut, so the regular price depends on your yard size. Here&apos;s how to tell which one you have.</p>
+              <p className="lead">Bigger yards take longer to cut, so the price depends on your yard size. Here&apos;s how to tell which one you have.</p>
             </div>
-            <YardSizes standard={p.regularResidential} large={p.regularResidential + p.largeYardExtra} prebook={p.prebookResidentialFirst} />
+            <YardSizes standard={p.regularResidential} large={p.regularResidential + p.largeYardExtra} prebookStandard={p.prebookResidentialFirst} prebookLarge={p.prebookLargeYard} />
           </div>
         </section>
 
@@ -371,7 +377,7 @@ export default async function HomePage() {
         <section className="closer" id="contact" aria-labelledby="closer-title">
           <div className="wrap">
             <div>
-              <h2 id="closer-title">{a.prebook.open ? `${a.homesLeft} pre-booking spots left for ${a.seasonYear}.` : `Book your ${a.seasonYear} cuts.`}</h2>
+              <h2 id="closer-title">{a.prebook.open ? `${a.prebook.left} pre-booking spots left for ${a.seasonYear}.` : `Book your ${a.seasonYear} cuts.`}</h2>
               <p>Service Monday to Friday. Interac e-transfer only. Questions: {BUSINESS.email}</p>
             </div>
             <div className="hero-actions">

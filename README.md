@@ -6,11 +6,12 @@ Pre-booking website and booking calendar for the 2027 season.
 - Public site: home, pricing, services, about, booking terms/FAQ, contact.
 - **Booking calendar:** customers pick cut days (colour-coded availability), add trim/blow add-ons, and hold their dates.
 - **Pricing rules (editable in /admin → Settings):**
-  - Before opening day: homes $40 for the first 2 cuts per house number, $55 after; businesses $60.
-  - From 7:00 AM (Sask. time) on opening day: homes $55, businesses $60.
+  - Pre-booking: the first 200 cuts, in the first 2 weeks of the season, are $40 (large yards $65, businesses $60).
+  - Rest of the season: $55 (large yards $75, businesses $60).
+  - Weeks open by themselves: when a week fills up, the next one goes on sale (`openWeeks` in `lib/bookings.ts`).
   - Add-ons: trimming $5, blowing $5 per cut.
 - **Payment:** Interac e-transfer only. Unpaid bookings are held 6 hours, then released automatically.
-- **Limits:** 100 homes per season (then waitlist) and 20 cuts per day (both editable).
+- **Limits:** 200 pre-booking cuts and 20 cuts per day (both editable).
 - **Owner dashboard (/admin):** e-transfer checklist, colour-coded calendar (worker colours: Ray gold, Cedrick teal when he's added), day route sheets (CSV), bookings list, settings.
 - **Automation API:** `/api/automation/pending` and `/api/automation/confirm` (Bearer `AUTOMATION_TOKEN`) for the scheduled e-transfer checker. A booking is only confirmed when the amount matches exactly and the sender email or booking code matches.
 

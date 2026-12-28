@@ -10,10 +10,10 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://asranlawn.com"),
   title: { default: "ASRAN Property Services | Pre-book your 2027 lawn season", template: "%s | ASRAN Property Services" },
   description:
-    "Indigenous-owned lawn care for Onion Lake Cree Nation. The first 100 homes pre-book 2 cuts for $80 ($40 each).",
+    "Indigenous-owned lawn care for Onion Lake Cree Nation. Pre-book your cut for the first two weeks of May 2027 from $40.",
   openGraph: {
     title: "ASRAN Property Services - Pre-book your 2027 lawn season",
-    description: "Weekly lawn cuts for Onion Lake Cree Nation. The first 100 homes pre-book 2 cuts for $80.",
+    description: "Weekly lawn cuts for Onion Lake Cree Nation. Pre-book for the first two weeks of May 2027 from $40.",
     images: ["/community.jpg"],
     type: "website",
   },

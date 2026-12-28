@@ -146,7 +146,7 @@ export function AdminApp() {
           {!data ? (
             <p>Loading...</p>
           ) : tab === "overview" ? (
-            <Overview data={data} onOpen={setOpen} onConfirm={(c) => act(c, { type: "confirm" })} onSeason={load} />
+            <Overview data={data} onOpen={setOpen} onConfirm={(c) => act(c, { type: "confirm" })} />
           ) : tab === "routes" ? (
             <RoutesView
               key={focus ?? "routes"}
@@ -288,14 +288,13 @@ function CreditBox({ b, settings, act }: { b: Booking; settings: Settings; act: 
     const d = parseDate(settings.calendarStart).getUTCDay();
     return addDays(settings.calendarStart, d === 0 ? -6 : 1 - d);
   })();
-  for (let w = addDays(first, 7); w <= settings.calendarEnd; w = addDays(w, 7)) if (addDays(w, 4) > todayInSask() && !b.cuts.some((c) => c.date === w)) weeks.push(w);
+  for (let w = first; w <= settings.calendarEnd; w = addDays(w, 7)) if (addDays(w, 4) > todayInSask() && !b.cuts.some((c) => c.date === w)) weeks.push(w);
   return (
     <div className="callout" style={{ marginTop: 16 }}>
       <b>
         {b.credits} prepaid cut{b.credits === 1 ? "" : "s"} not booked yet
       </b>
-      {b.queued && <p className="note" style={{ margin: "6px 0 0" }}>On the week 2 list. The first cut is booked automatically when you open the regular season.</p>}
-      {b.status === "confirmed" && settings.regularOpen && !b.queued ? (
+      {b.status === "confirmed" ? (
         <div className="toolbar" style={{ marginTop: 10 }}>
           <select value={week} onChange={(e) => setWeek(e.target.value)}>
             <option value="">Book one for the customer...</option>
@@ -310,7 +309,7 @@ function CreditBox({ b, settings, act }: { b: Booking; settings: Settings; act: 
           </button>
         </div>
       ) : (
-        !b.queued && <p className="note" style={{ margin: "6px 0 0" }}>{b.status !== "confirmed" ? "Can be booked once payment is confirmed." : "Can be booked once the regular season is open."}</p>
+        <p className="note" style={{ margin: "6px 0 0" }}>Can be booked once payment is confirmed.</p>
       )}
     </div>
   );
@@ -318,27 +317,11 @@ function CreditBox({ b, settings, act }: { b: Booking; settings: Settings; act: 
 
 /* ---------------- Overview ---------------- */
 
-function Overview({ data, onOpen, onConfirm, onSeason }: { data: Data; onOpen: (c: string) => void; onConfirm: (c: string) => void; onSeason: () => void }) {
+function Overview({ data, onOpen, onConfirm }: { data: Data; onOpen: (c: string) => void; onConfirm: (c: string) => void }) {
   const { bookings, settings } = data;
   const active = bookings.filter((b) => b.status === "pending" || b.status === "confirmed");
-  const homes = new Set(active.filter((b) => b.plan === "prebook").map((b) => b.houseNumber)).size;
-  const listed = bookings.filter((b) => b.queued && (b.status === "pending" || b.status === "confirmed"));
+  const prebooked = active.filter((b) => b.plan === "prebook").length;
   const credits = bookings.filter((b) => b.status === "confirmed").reduce((n, b) => n + (b.credits ?? 0), 0);
-  const [opening, setOpening] = useState(false);
-  async function openSeason() {
-    if (
-      !confirm(
-        `Open the regular season?\n\nWeeks after the opening week go on sale. Pre-booking stays at ${money(settings.prices.prebookResidentialFirst)} until ${settings.homeCap} homes have it, then new homes pay ${money(settings.prices.regularResidential)} a cut.\n\n${listed.filter((b) => b.status === "confirmed").length} paid customer(s) on the week 2 list get their first week booked and emailed.\n\nThis can't be undone from here.`,
-      )
-    )
-      return;
-    setOpening(true);
-    const res = await fetch("/api/admin/season", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ open: true }) });
-    const json = await res.json().catch(() => ({}));
-    setOpening(false);
-    alert(res.ok ? `Regular season is open. ${json.placed} customer(s) from the list got their first week.${json.notPlaced?.length ? ` ${json.notPlaced.length} couldn't be fitted - check them in Bookings.` : ""}` : json.error ?? "That didn't work.");
-    onSeason();
-  }
   const pending = bookings.filter((b) => b.status === "pending").sort((a, b) => (a.holdExpiresAt ?? "").localeCompare(b.holdExpiresAt ?? ""));
   const confirmed = bookings.filter((b) => b.status === "confirmed");
   const collected = confirmed.reduce((s, b) => s + b.total, 0);
@@ -347,36 +330,21 @@ function Overview({ data, onOpen, onConfirm, onSeason }: { data: Data; onOpen: (
   return (
     <>
       <div className="season-card">
-        {settings.regularOpen ? (
-          <>
-            <h2>Regular season is open</h2>
-            <p className="note" style={{ margin: 0 }}>
-              Opened {settings.regularOpenedAt ? prettyDateTime(settings.regularOpenedAt) : ""}. Pre-booking: {homes} of {settings.homeCap} homes
-              {homes < settings.homeCap ? ` - new homes still get ${money(settings.prices.prebookResidentialFirst)} cuts until it's full.` : `. New homes pay ${money(settings.prices.regularResidential)} a cut.`}
-            </p>
-          </>
-        ) : (
-          <>
-            <h2>
-              Pre-booking: {homes} of {settings.homeCap} homes
-            </h2>
-            <p className="note" style={{ margin: "0 0 10px" }}>
-              {homes >= settings.homeCap
-                ? `Pre-booking is full. New customers can book at ${money(settings.prices.regularResidential)} and wait on the week 2 list (${listed.length} so far).`
-                : "Only the opening week is on sale. Weeks after it open when you open the regular season."}
-            </p>
-            <button className="btn btn-dark btn-sm" disabled={opening} onClick={openSeason}>
-              {opening ? "Opening..." : `Open regular season (${money(settings.prices.regularResidential)} weeks)`}
-            </button>
-          </>
-        )}
+        <h2>
+          Pre-booking: {prebooked} of {settings.homeCap} cuts
+        </h2>
+        <p className="note" style={{ margin: 0 }}>
+          The first {settings.prebookWeeks} weeks are on sale at {money(settings.prices.prebookResidentialFirst)} ({money(settings.prices.prebookLargeYard)} large yards) until
+          they&apos;re full. After that, weeks open by themselves one at a time at {money(settings.prices.regularResidential)} (
+          {money(settings.prices.regularResidential + settings.prices.largeYardExtra)} large yards): when a week fills up, the next one opens.
+        </p>
       </div>
       <div className="stats">
         <div className="stat">
           <b>
-            {homes}/{settings.homeCap}
+            {prebooked}/{settings.homeCap}
           </b>
-          <span>Pre-booked homes</span>
+          <span>Pre-booked cuts</span>
         </div>
         <div className={`stat${pending.length ? " alert" : ""}`}>
           <b>{pending.length}</b>
@@ -393,10 +361,6 @@ function Overview({ data, onOpen, onConfirm, onSeason }: { data: Data; onOpen: (
         <div className="stat">
           <b>{credits}</b>
           <span>Prepaid cuts not booked yet</span>
-        </div>
-        <div className="stat">
-          <b>{listed.length}</b>
-          <span>Week 2 list</span>
         </div>
       </div>
 
@@ -674,7 +638,6 @@ function BookingsTable({ data, onOpen }: { data: Data; onOpen: (c: string) => vo
                   <span className={`badge ${STATUS_BADGE[b.status]}`}>{b.status}</span>
                   {b.prebooked && <div><span className="badge green">Pre-booked</span></div>}
                   {b.loyalty && <div><span className="badge blue">Loyalty</span></div>}
-                  {b.queued && <div><span className="badge amber">Week 2 list</span></div>}
                 </td>
                 <td>
                   #{b.houseNumberDisplay}
@@ -687,7 +650,7 @@ function BookingsTable({ data, onOpen }: { data: Data; onOpen: (c: string) => vo
                 </td>
                 <td>
                   {b.cuts.length} booked{(b.credits ?? 0) > 0 && ` + ${b.credits} prepaid`}
-                  <div className="note">{b.cuts[0] ? `from week of ${weekLabel(b.cuts[0].date)}` : b.queued ? "from week 2" : "-"}</div>
+                  <div className="note">{b.cuts[0] ? `from week of ${weekLabel(b.cuts[0].date)}` : "-"}</div>
                 </td>
                 <td>{money(b.total)}</td>
                 <td className="note">{prettyDateTime(b.createdAt)}</td>
@@ -773,7 +736,7 @@ function Drawer({ b, settings, onClose, act }: { b: Booking; settings: Settings;
           </dd>
           <dt>Total</dt>
           <dd>
-            {money(b.total)} ({b.plan === "prebook" ? "pre-booking: 2 cuts" : b.plan === "prepaid" ? "prepaid cuts (loyalty)" : "one-time cut"})
+            {money(b.total)} ({b.plan === "prebook" ? "pre-booking" : b.plan === "prepaid" ? "prepaid cuts (loyalty)" : "one-time cut"})
           </dd>
           {b.holdExpiresAt && (
             <>
@@ -917,7 +880,7 @@ function SettingsForm({ settings, onSaved }: { settings: Settings; onSaved: () =
       <p className="note">Changes apply to the website immediately. Prices only affect new bookings. Paid bookings keep their price.</p>
       <div className="settings-grid">
         <div className="field">
-          <label>Season starts (opening week)</label>
+          <label>Season starts (first pre-booking week)</label>
           <input type="date" value={s.calendarStart} onChange={(e) => setS({ ...s, calendarStart: e.target.value })} />
         </div>
         <div className="field">
@@ -925,8 +888,13 @@ function SettingsForm({ settings, onSaved }: { settings: Settings; onSaved: () =
           <input type="date" value={s.calendarEnd} onChange={(e) => setS({ ...s, calendarEnd: e.target.value })} />
         </div>
         <div className="field">
-          <label>Pre-booking limit (homes)</label>
+          <label>Pre-booking limit (cuts)</label>
           <input type="number" min={1} value={s.homeCap} onChange={num("homeCap")} />
+        </div>
+        <div className="field">
+          <label>Pre-booking weeks</label>
+          <input type="number" min={1} value={s.prebookWeeks} onChange={num("prebookWeeks")} />
+          <div className="hint">How many weeks from the start of the season get the pre-booking price.</div>
         </div>
         <div className="field">
           <label>Homes per day (most)</label>
@@ -975,11 +943,15 @@ function SettingsForm({ settings, onSaved }: { settings: Settings; onSaved: () =
       <h3 style={{ marginTop: 10 }}>Prices</h3>
       <div className="settings-grid">
         <div className="field">
-          <label>Pre-booking · homes · per cut ($, 2 cuts)</label>
+          <label>Pre-booking · homes, standard yard · per cut ($)</label>
           <input type="number" min={0} value={s.prices.prebookResidentialFirst} onChange={price("prebookResidentialFirst")} />
         </div>
         <div className="field">
-          <label>Pre-booking · business · per cut ($, 2 cuts)</label>
+          <label>Pre-booking · homes, large yard · per cut ($)</label>
+          <input type="number" min={0} value={s.prices.prebookLargeYard} onChange={price("prebookLargeYard")} />
+        </div>
+        <div className="field">
+          <label>Pre-booking · business · per cut ($)</label>
           <input type="number" min={0} value={s.prices.prebookBusiness} onChange={price("prebookBusiness")} />
         </div>
         <div className="field">
